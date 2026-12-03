@@ -46,10 +46,10 @@ for (const evaluate of [evaluateSync, evaluateAsync]) {
         } }), "aGVsbG8=");
     });
 
-    test(`${evaluate.name}: supplied roots override defaults without changing subsequent calls`, async () => {
+    test(`${evaluate.name}: sandbox roots do not replace default globals`, async () => {
         const crypto = { randomUUID: () => "supplied" };
-        assert.equal(await evaluate({ sandbox: { crypto }, executeAST: { "$crypto.randomUUID": [] } }), "supplied");
-        assert.equal(await evaluate({ sandbox: { $crypto: crypto }, executeAST: { "$crypto.randomUUID": [] } }), "supplied");
+        assert.notEqual(await evaluate({ sandbox: { crypto }, executeAST: { "$crypto.randomUUID": [] } }), "supplied");
+        assert.notEqual(await evaluate({ sandbox: { $crypto: crypto }, executeAST: { "$crypto.randomUUID": [] } }), "supplied");
         assert.equal(await evaluate({ executeAST: "$crypto" }), getBuiltinModule("node:crypto"));
     });
 

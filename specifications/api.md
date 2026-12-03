@@ -13,11 +13,18 @@ Options may include:
 | Option | Description |
 | --- | --- |
 | `executeAST` | AST value or structure to evaluate. |
+| `payload` | Request envelope used to resolve `execute` and the derived `data` root. |
 | `node` | Optional host node used by node-aware operations. |
 | `sandbox` | Additional named roots available during this evaluation. |
 
 Both evaluators also support global roots registered for the selected package
 entry. `registerASTGlobals(globals)` adds roots to the active evaluator scope.
+The Node entry exports `init(server)` to bind the trusted server context and
+its service roots for subsequent evaluations. Callers pass the request envelope
+as `payload`. Evaluate resolves the operation as
+`payload.execute`, and derives data as
+`payload[operation.split(".")[0]] || payload.data`.
+`resolveExecution(payload)` exposes the same operation lookup to integrations.
 The operator helpers `processOperators`, `processOperatorsAsync`, and the
 `customOperators` registry are exported for integrations that need to resolve
 operator expressions directly.

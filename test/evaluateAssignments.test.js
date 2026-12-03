@@ -31,14 +31,14 @@ for (const execute of [evaluateSync, evaluateAsync]) {
         const response = { data: 'created' };
         const result = await execute({
             executeAST: {
-                response: { '$api.send': [] },
+                response: { '$api.execute': [] },
                 '$this.value': '$response.data',
                 '$this.settings.enabled': false,
                 '$this.items[0]': '$response',
                 host: '$this'
             },
             node,
-            sandbox: { $this: node, api: { send: () => response } }
+            sandbox: { $this: node, api: { execute: () => response } }
         });
         assert.equal(node.value, 'created');
         assert.equal(node.settings.enabled, false);

@@ -15,9 +15,9 @@ const result = await evaluateAsync({
 ```
 
 The package exports `evaluateSync` and `evaluateAsync` as the primary evaluators. Use the
-async evaluator when AST operations may await asynchronous functions. The
-optional `node` and `sandbox` values make runtime context and available
-capabilities explicit:
+async evaluator when AST operations may await asynchronous functions. Pass the
+request envelope as `payload`; use `sandbox` only for additional roots that are
+not already part of that envelope or the evaluator's default context:
 
 ```js
 await evaluateAsync({
@@ -42,23 +42,41 @@ import Evaluate, { evaluateSync, evaluateAsync } from "@cocreate/evaluate";
 const result = await Evaluate({ executeAST: "$value" });
 ```
 
+The Node.js entry can be bound once to the initialized server context. Server
+evaluations then receive the server context and its services as default roots.
+Pass the request envelope as `payload`; Evaluate resolves the operation and
+data roots from it:
+
+```js
+import { init as initEvaluate, evaluateAsync } from "@cocreate/evaluate";
+
+initEvaluate(server);
+const result = await evaluateAsync({ executeAST, payload });
+```
+
+The operation is `payload.execute`. Its data root is
+`payload[operation.split(".")[0]] || payload.data`.
+
 ## Evaluator API
 
 | Export | Description |
 | --- | --- |
 | `Evaluate(options)` (default) | Async evaluator selected for the current environment. |
+| `init(server)` (Node.js) | Bind the trusted server context as the default `$server` root. |
 | `evaluateSync(options)` | Evaluate an AST synchronously. |
 | `evaluateAsync(options)` | Evaluate an AST and await asynchronous operations. |
-| `evaluateAST(options)` | Async evaluator alias accepting `node`, `executeAST`, and `sandbox`. |
+| `evaluateAST(options)` | Async evaluator alias accepting `node`, `executeAST`, `payload`, and `sandbox`. |
+| `resolveExecution(payload)` | Resolve `payload.execute`. |
 | `registerASTGlobals(globals)` | Register additional named roots in the active evaluator scope. |
 | `processOperators(value, ...)` | Resolve CoCreate operator expressions synchronously. |
 | `processOperatorsAsync(value, ...)` | Resolve CoCreate operator expressions asynchronously. |
 | `customOperators` | Registry used by the operator evaluator. |
 | `isomorphicSandbox` | Shared base scope for browser and server environments. |
 
-Both evaluators accept an options object with `executeAST`, optional `node`,
-and optional `sandbox` fields. The `sandbox` object supplies values and
-functions that the AST may resolve. See the [API specification](specifications/api.md)
+Both evaluators accept an options object with `executeAST`, optional `payload`,
+`node`, and `sandbox` fields. Evaluate derives its data root from the payload;
+the sandbox adds extra values and functions without replacing payload or default
+roots. See the [API specification](specifications/api.md)
 and [architecture](specifications/architecture.md) for details.
 
 ## Syntax and capabilities
@@ -71,7 +89,7 @@ available in both, browser roots are registered in a browser, and documented
 Node.js modules are registered by the server entry.
 
 The evaluator does not parse or execute JavaScript source. Calls resolve from
-registered roots, the supplied sandbox, or values constructed by the AST.
+registered roots, additional sandbox bindings, or values constructed by the AST.
 Server roots expose process capabilities; they are not a security boundary
 around workflow execution.
 
@@ -277,8 +295,8 @@ Each registry entry includes a short description of its purpose.
 
 Use `evaluateAsync` for this example. Namespaced methods retain their native receiver,
 and return values can be stored and used in later steps. APIs such as
-`$fs.promises.readFile` are available through their module root. Explicit
-sandbox bindings can override defaults for an individual evaluation.
+`$fs.promises.readFile` are available through their module root. Sandbox
+bindings add roots for an individual evaluation.
 
 In a browser, `$crypto` is native Web Crypto, also reachable as `$window.crypto`.
 On the server, `$crypto` is Node's crypto module; its Web Crypto API is available

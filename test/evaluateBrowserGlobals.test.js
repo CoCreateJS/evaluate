@@ -244,15 +244,15 @@ test("OperatorJS accepts browser globals inside expressions", async () => {
 });
 
 
-test("browser globals accept explicit plugin sandbox bindings without changing global defaults", async () => {
+test("browser sandbox roots add custom bindings without replacing browser globals", async () => {
     const injectedWindow = { label: "Scoped window" };
-    const injectedCoCreate = { label: "Scoped CoCreate" };
+    const custom = {};
     for (const evaluate of [evaluateSync, evaluateAsync]) {
-        const sandbox = { $window: injectedWindow, $CoCreate: injectedCoCreate };
-        assert.equal(await evaluate({ sandbox, executeAST: "$window" }), injectedWindow);
-        assert.equal(await evaluate({ sandbox, executeAST: "$CoCreate" }), injectedCoCreate);
-        await evaluate({ sandbox, executeAST: { "$window.example": "Assigned" } });
-        assert.equal(injectedWindow.example, "Assigned");
+        const sandbox = { $window: injectedWindow, $custom: custom };
+        assert.equal(await evaluate({ sandbox, executeAST: "$window" }), window);
+        assert.equal(await evaluate({ sandbox, executeAST: "$custom" }), custom);
+        await evaluate({ sandbox, executeAST: { "$custom.example": "Assigned" } });
+        assert.equal(custom.example, "Assigned");
         assert.equal(await evaluate({ executeAST: "$window" }), window);
     }
 });
