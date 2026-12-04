@@ -1,3 +1,18 @@
+# [2.0.0](https://github.com/CoCreateJS/evaluate/compare/v1.0.0...v2.0.0) (2026-12-04)
+
+
+* feat!: use camelCase identity fields ([84c726e](https://github.com/CoCreateJS/evaluate/commit/84c726ed572145db487d5d78433889b339ab3ac2))
+
+
+### Features
+
+* rename AST module to Evaluate ([96b3c74](https://github.com/CoCreateJS/evaluate/commit/96b3c746d6afa1cf36df270059ce103d9b8aa59e))
+
+
+### BREAKING CHANGES
+
+* Replace organization_id and user_id contracts with organizationId and userId.
+
 # 1.0.0 (2026-11-22)
 
 

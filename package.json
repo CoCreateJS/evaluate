@@ -1,6 +1,6 @@
 {
   "name": "@cocreate/evaluate",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "CoCreate's declarative abstract syntax tree evaluator for client and server applications.",
   "keywords": [
     "cocreate",
