@@ -8,7 +8,7 @@ import {
     processOperators,
     processOperatorsAsync,
     unpackTokens,
-    setASTEvaluators,
+    setEvaluators,
     customOperators,
     globalOperatorNames
 } from "./operators.js";
@@ -32,6 +32,205 @@ export function registerASTGlobals(globals) {
     }
 }
 
+function resolveExecute(payload) {
+    return payload?.execute;
+}
+
+export function resolveExecution(payload) {
+    return resolveExecute(payload);
+}
+
+function resolvePayloadData(payload, execute) {
+    if (!payload || typeof payload !== "object") return undefined;
+    const dataKey = typeof execute === "string" ? execute.split(".")[0] : undefined;
+    return (dataKey && payload[dataKey]) || payload.data;
+}
+
+function normalizeEvaluationOptions(options = {}) {
+    const originalSandbox = options.sandbox;
+    const payload = options.payload;
+    const execute = resolveExecute(payload);
+    const data = resolvePayloadData(payload, execute);
+
+    const scope = originalSandbox instanceof Map
+        ? new Map()
+        : Object.create(null);
+    // Sandbox roots are additive; payload, data, and registered service roots own collisions.
+    const setRoot = (key, value) => originalSandbox instanceof Map
+        ? scope.set(key, value)
+        : scope[key] = value;
+    const addRoots = (value) => {
+        if (!value || typeof value !== "object" || Array.isArray(value)) return;
+        const entries = value instanceof Map ? value.entries() : Object.entries(value);
+        for (const [key, entry] of entries) {
+            if (!(key in baseSandboxScope)) setRoot(key, entry);
+        }
+    };
+
+    addRoots(originalSandbox);
+    addRoots(payload);
+    if (data !== payload) addRoots(data);
+    const serverRoots = createServerEvaluationRoots(payload || {});
+    for (const [key, value] of Object.entries(serverRoots)) setRoot(key, value);
+
+    setRoot("payload", payload);
+    setRoot("$payload", payload);
+    setRoot("data", data);
+    setRoot("$data", data);
+    setRoot("execute", execute);
+    setRoot("$execute", execute);
+
+    return { ...options, sandbox: scope };
+}
+
+function tenantService(target, organizationId, host) {
+    if (!target) return undefined;
+    return new Proxy(target, {
+        get(targetObject, property) {
+            const original = targetObject[property];
+            if (typeof original !== "function") return original;
+            return function (...args) {
+                const request = args[0] && typeof args[0] === "object"
+                    ? { ...args[0] }
+                    : {};
+                request.organizationId = organizationId ?? request.organizationId;
+                request.host = host ?? request.host;
+                if (args.length) args[0] = request;
+                else args.push(request);
+                return Reflect.apply(original, targetObject, args);
+            };
+        }
+    });
+}
+
+function createServerEvaluationRoots(payload = {}) {
+    const server = baseSandboxScope.$server;
+    if (!server || typeof server !== "object") return {};
+
+    const organizationId = payload.organizationId;
+    const host = payload.host;
+    const db = tenantService({ execute: request => server.db.execute(request) }, organizationId, host);
+    const socket = tenantService({ send: request => server.send(request) }, organizationId, host);
+    const context = {
+        payload,
+        event: payload.event,
+        request: payload.request,
+        response: payload.response,
+        header: payload.request?.headers ?? payload.header ?? {},
+        searchParams: payload.searchParams,
+        key: payload.key,
+        config: payload.config,
+        organization: payload.organization,
+        organizationId,
+        host,
+        db,
+        socket
+    };
+    const api = server.api?.send
+        ? { execute: request => server.api.send(request, context) }
+        : undefined;
+
+    return {
+        server,
+        $server: server,
+        organizationId,
+        host,
+        db,
+        $db: db,
+        crud: { send: db?.execute },
+        $crud: { send: db?.execute },
+        socket,
+        $socket: socket,
+        api,
+        $api: api,
+        kms: server.kms ?? baseSandboxScope.$kms,
+        $kms: server.kms ?? baseSandboxScope.$kms,
+        fetch: (...args) => globalThis.fetch(...args),
+        URL: globalThis.URL,
+        request: payload.request,
+        response: payload.response,
+        header: payload.request?.headers ?? payload.header ?? {},
+        searchParams: payload.searchParams,
+        key: payload.key,
+        config: payload.config,
+        $payload: payload,
+        $data: resolvePayloadData(payload, resolveExecute(payload)),
+        $event: payload.event,
+        $request: payload.request,
+        $response: payload.response,
+        $header: payload.request?.headers ?? payload.header ?? {},
+        $searchParams: payload.searchParams,
+        $key: payload.key,
+        $config: payload.config,
+        $organizationId: organizationId,
+        $host: host
+    };
+}
+
+function isWorkflowDefinition(options) {
+    const definition = options?.executeAST;
+    const execute = resolveExecute(options?.payload);
+    return Boolean(
+        definition && typeof definition === "object" &&
+        typeof definition.name === "string" &&
+        definition.actions && typeof definition.actions === "object" &&
+        typeof execute === "string" && execute.startsWith("workflow.")
+    );
+}
+
+async function executeWorkflowDefinition(definition, payload) {
+    const organizationId = payload.organizationId;
+    const host = payload.host;
+    const server = baseSandboxScope.$server;
+
+    const workflow = {
+        ...definition,
+        async execute(request = {}, { throwOnError = true } = {}) {
+            const child = { ...request, organizationId, host };
+            for (const field of ["socketId", "clientId", "uuid", "frameId",
+                "broadcast", "broadcastClient", "broadcastSender", "subscription", "subscriptionKeys",
+                "server", "worker", "cluster", "primary", "serverId", "workerId", "clusterId", "response"]) {
+                delete child[field];
+            }
+            const result = await server.workflow.execute(child, { send: false });
+            if (throwOnError && result.error?.length) {
+                throw Object.assign(new Error("Child workflow failed."), { errors: result.error });
+            }
+            return result;
+        }
+    };
+
+    const origin = server.socket?.sockets?.get(payload.socketId);
+    const clientInfo = origin?.organizationId === organizationId && origin?.userId === payload.userId
+        ? structuredClone(origin.clientInfo) : undefined;
+    const roots = {
+        workflow,
+        $workflow: workflow,
+        clientInfo,
+        $clientInfo: clientInfo,
+        actions: Array.isArray(definition.actions) ? [] : {}
+    };
+    const results = roots.actions;
+    const steps = Array.isArray(definition.actions)
+        ? definition.actions
+        : Object.entries(definition.actions).map(([name, action]) => ({ [name]: action }));
+
+    for (const [index, step] of steps.entries()) {
+        const result = await executeAsync(normalizeEvaluationOptions({
+            executeAST: step,
+            payload,
+            sandbox: roots
+        }));
+        if (Array.isArray(results)) results[index] = result;
+        else if (result && typeof result === "object") {
+            Object.assign(results, result);
+            Object.assign(roots, result);
+        }
+    }
+
+    return payload;
+}
+
 // Private signals unwind nested expressions until their owning loop or entry point.
 class ASTControl {
     constructor(type, value) {
@@ -46,17 +245,20 @@ function finishControl(control) {
     throw new SyntaxError(`AST '${control.type}' requires an enclosing loop in the same function.`);
 }
 
-export function astSync(options = {}) {
+export function evaluateSync(options = {}) {
     try {
-        return executeSync(options);
+        return executeSync(normalizeEvaluationOptions(options));
     } catch (control) {
         return finishControl(control);
     }
 }
 
-export async function astAsync(options = {}) {
+export async function evaluateAsync(options = {}) {
     try {
-        return await executeAsync(options);
+        if (isWorkflowDefinition(options)) {
+            return await executeWorkflowDefinition(options.executeAST, options.payload);
+        }
+        return await executeAsync(normalizeEvaluationOptions(options));
     } catch (control) {
         return finishControl(control);
     }
@@ -292,7 +494,7 @@ function createASTFunction(expression, { sandbox, node, registry }) {
     }
 
     const { params, body, bind } = getFunctionDefinition(functionExpression.$function);
-    const evaluate = isAsync ? astAsync : astSync;
+    const evaluate = isAsync ? evaluateAsync : evaluateSync;
     const execute = (thisArg, args) => {
         const { functionSandbox, functionRegistry } = createFunctionScope({
             sandbox, registry, params, args, thisArg
@@ -549,7 +751,7 @@ function executeSync({ executeAST, sandbox, node, registry, sequential = false }
         }
 
         if (structuralKey === "$await") {
-            throw new Error("AST '$await' requires astAsync.");
+            throw new Error("AST '$await' requires evaluateAsync.");
         }
 
         if (structuralKey === "$function" || structuralKey === "$async") {
@@ -579,7 +781,7 @@ function executeSync({ executeAST, sandbox, node, registry, sequential = false }
                 shouldAwait
             } = getForDefinition(targetNode.$for);
             if (shouldAwait) {
-                throw new Error("AST '$for' with '$await' requires astAsync.");
+                throw new Error("AST '$for' with '$await' requires evaluateAsync.");
             }
             const source = resolveConditionalValueSync(sourceExpression, { sandbox, node, registry, sequential });
             if (!source || typeof source[Symbol.iterator] !== "function") {
@@ -1058,10 +1260,10 @@ async function resolveInlinePlaceholdersAsync(str, { sandbox, node, registry, se
     return result;
 }
 
-export async function evaluateAST({ node, executeAST, sandbox = {} } = {}) {
-    return await astAsync({ node, executeAST, sandbox });
+export async function evaluateAST({ node, executeAST, payload, sandbox = {} } = {}) {
+    return await evaluateAsync({ node, executeAST, payload, sandbox });
 }
 
-setASTEvaluators(astSync, astAsync);
+setEvaluators(evaluateSync, evaluateAsync);
 
-export default astSync;
+export default evaluateSync;
