@@ -137,8 +137,6 @@ function createServerEvaluationRoots(payload = {}) {
         host,
         db,
         $db: db,
-        crud: { send: db?.execute },
-        $crud: { send: db?.execute },
         socket,
         $socket: socket,
         api,
