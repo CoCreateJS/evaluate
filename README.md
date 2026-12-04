@@ -48,10 +48,10 @@ Pass the request envelope as `payload`; Evaluate resolves the operation and
 data roots from it:
 
 ```js
-import { init as initEvaluate, evaluateAsync } from "@cocreate/evaluate";
+import evaluate from "@cocreate/evaluate";
 
-initEvaluate(server);
-const result = await evaluateAsync({ executeAST, payload });
+server.evaluate = evaluate.init(server);
+const result = await server.evaluate({ executeAST, payload });
 ```
 
 The operation is `payload.execute`. Its data root is
