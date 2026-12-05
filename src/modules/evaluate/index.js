@@ -42,8 +42,8 @@ export function resolveExecution(payload) {
 
 function resolvePayloadData(payload, execute) {
     if (!payload || typeof payload !== "object") return undefined;
-    const dataKey = typeof execute === "string" ? execute.split(".")[0] : undefined;
-    return (dataKey && payload[dataKey]) || payload.data;
+    const dataKey = typeof execute === "string" ? execute.split(".")[1] : undefined;
+    return dataKey && Object.hasOwn(payload, dataKey) ? payload[dataKey] : payload.data;
 }
 
 function normalizeEvaluationOptions(options = {}) {

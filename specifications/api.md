@@ -23,7 +23,8 @@ The Node entry exports `init(server)` to bind the trusted server context and
 its service roots for subsequent evaluations. Callers pass the request envelope
 as `payload`. Evaluate resolves the operation as
 `payload.execute`, and derives data as
-`payload[operation.split(".")[0]] || payload.data`.
+`payload[operation.split(".")[1]]` when that property exists, with `payload.data`
+as a compatibility fallback when it does not.
 `resolveExecution(payload)` exposes the same operation lookup to integrations.
 The operator helpers `processOperators`, `processOperatorsAsync`, and the
 `customOperators` registry are exported for integrations that need to resolve

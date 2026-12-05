@@ -55,7 +55,8 @@ const result = await server.evaluate({ executeAST, payload });
 ```
 
 The operation is `payload.execute`. Its data root is
-`payload[operation.split(".")[0]] || payload.data`.
+`payload[operation.split(".")[1]]` when that property exists, with `payload.data`
+as a compatibility fallback when it does not.
 
 ## Evaluator API
 
