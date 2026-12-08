@@ -27,6 +27,11 @@ await evaluateAsync({
 });
 ```
 
+Use `scope` for values local to one evaluation. Local scope roots can shadow
+payload-derived roots while `$payload` continues to reference the original
+envelope. Registered globals, trusted server roots and reserved `$payload`,
+`$data` and `$execute` roots keep their precedence.
+
 ## Package entry points
 
 Node.js selects the server entry, and browser bundlers select the client entry
@@ -62,7 +67,7 @@ The operation is `payload.execute`. Its data root is
 | `init(server)` (Node.js) | Bind the trusted server context as the default `$server` root. |
 | `evaluateSync(options)` | Evaluate an AST synchronously. |
 | `evaluateAsync(options)` | Evaluate an AST and await asynchronous operations. |
-| `evaluateAST(options)` | Async evaluator alias accepting `node`, `executeAST`, `payload`, and `sandbox`. |
+| `evaluateAST(options)` | Async evaluator alias accepting `node`, `executeAST`, `payload`, `sandbox`, and `scope`. |
 | `resolveExecution(payload)` | Resolve `payload.execute`. |
 | `registerASTGlobals(globals)` | Register additional named roots in the active evaluator scope. |
 | `processOperators(element, value, ...)` | Resolve CoCreate operator expressions synchronously. |
@@ -71,9 +76,9 @@ The operation is `payload.execute`. Its data root is
 | `isomorphicSandbox` | Shared base scope for browser and server environments. |
 
 Both evaluators accept an options object with `executeAST`, optional `payload`,
-`node`, and `sandbox` fields. Evaluate derives its data root from the payload;
-the sandbox adds extra values and functions without replacing payload or default
-roots. See the [API specification](specifications/api.md)
+`node`, `sandbox`, and `scope` fields. Evaluate derives its data root from the
+payload; `scope` supplies evaluation-local values that may shadow payload-derived
+roots without replacing registered or reserved roots. See the [API specification](specifications/api.md)
 and [architecture](specifications/architecture.md) for details.
 
 ## Syntax and capabilities
