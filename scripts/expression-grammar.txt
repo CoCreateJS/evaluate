@@ -1,0 +1,224 @@
+    function* parse(active = true) {
+        return (yield* parseAssignment(active));
+    }
+
+    function* parseAssignment(active) {
+        const left = (yield* parseTernary(active));
+        if (peek() === "=") {
+            consume();
+            const right = (yield* parseAssignment(active));
+            if (!active) return undefined;
+            const value = unref(right);
+            return left instanceof Ref ? left.set(value) : value;
+        }
+        return left;
+    }
+
+    function* parseTernary(active) {
+        const left = (yield* parseOr(active));
+        if (peek() !== "?") return left;
+        consume();
+        const condition = active && Boolean(unref(left));
+        const yes = (yield* parseAssignment(condition));
+        if (peek() !== ":") throw new SyntaxError("Expected ':'");
+        consume();
+        const no = (yield* parseAssignment(active && !condition));
+        return active ? unref(condition ? yes : no) : undefined;
+    }
+
+    function* parseOr(active) {
+        let left = (yield* parseAnd(active));
+        while (peek() === "||") {
+            consume();
+            const value = active ? unref(left) : undefined;
+            const right = (yield* parseAnd(active && !value));
+            left = active ? value || unref(right) : undefined;
+        }
+        return left;
+    }
+
+    function* parseAnd(active) {
+        let left = (yield* parseComparison(active));
+        while (peek() === "&&") {
+            consume();
+            const value = active ? unref(left) : undefined;
+            const right = yield* parseComparison(active && Boolean(value));
+            left = active ? value && unref(right) : undefined;
+        }
+        return left;
+    }
+
+    function* parseComparison(active) {
+        let left = (yield* parseAdditive(active));
+        while (comparisonOperators.has(peek())) {
+            let op = consume();
+            let right = (yield* parseAdditive(active));
+            if (!active) continue;
+            let l = unref(left), r = unref(right);
+            if (op === ">") left = l > r;
+            if (op === "<") left = l < r;
+            if (op === ">=") left = l >= r;
+            if (op === "<=") left = l <= r;
+            if (op === "===") left = l === r;
+            if (op === "!==") left = l !== r;
+            if (op === "==") left = l == r;
+            if (op === "!=") left = l != r;
+        }
+        return left;
+    }
+
+    function* parseAdditive(active) {
+        let left = (yield* parseMultiplicative(active));
+        while (peek() === "+" || peek() === "-") {
+            let op = consume();
+            let right = (yield* parseMultiplicative(active));
+            if (!active) continue;
+            if (op === "+") left = unref(left) + unref(right);
+            if (op === "-") left = unref(left) - unref(right);
+        }
+        return left;
+    }
+
+    function* parseMultiplicative(active) {
+        let left = (yield* parsePrimary(active));
+        while (peek() === "*" || peek() === "/" || peek() === "%") {
+            let op = consume();
+            let right = (yield* parsePrimary(active));
+            if (!active) continue;
+            if (op === "*") left = unref(left) * unref(right);
+            if (op === "/") left = unref(left) / unref(right);
+            if (op === "%") left = unref(left) % unref(right);
+        }
+        return left;
+    }
+
+    function* parsePrimary(active) {
+        let token = consume();
+        if (!token || !/^(?:[\w]|['"(\-!])/.test(token)) throw new SyntaxError("Expected expression");
+
+        // Consume skipped syntax without resolving bindings, getters or calls.
+        if (!active) {
+            if (token === "-" || token === "!") (yield* parsePrimary(false));
+            else if (token === "(") {
+                (yield* parse(false));
+                if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
+                consume();
+            } else if (peek() === "(") {
+                consume();
+                if (peek() !== ")") {
+                    (yield* parse(false));
+                    while (peek() === ",") { consume(); (yield* parse(false)); }
+                }
+                if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
+                consume();
+            }
+            return undefined;
+        }
+
+
+        if (deferred?.has(token)) {
+            const value = deferred.get(token)();
+            return value instanceof Promise ? yield value : value;
+        }
+
+        if (/^\d/.test(token)) return parseFloat(token);
+
+        if (token.startsWith("'") || token.startsWith('"')) {
+            return token.slice(1, -1);
+        }
+
+        if (token === "true") return true;
+        if (token === "false") return false;
+
+        if (token === "(") {
+            let expr = unref((yield* parse()));
+            if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
+                consume();
+            return expr;
+        }
+
+        if (token === "-") return -unref((yield* parsePrimary(true)));
+        if (token === "!") return !unref((yield* parsePrimary(true)));
+
+        if (mathConstants.hasOwnProperty(token)) return mathConstants[token];
+
+        if (peek() === "(" && mathFunctions.hasOwnProperty(token)) {
+            consume();
+            let args = [];
+            if (peek() !== ")") {
+                args.push(unref((yield* parse())));
+                while (peek() === ",") {
+                    consume();
+                    args.push(unref((yield* parse())));
+                }
+            }
+            if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
+                consume();
+            return invoke(mathFunctions[token], mathFunctions, args);
+        }
+
+        let path = token.split(".");
+        let baseToken = path[0];
+        let val;
+
+        if (registry && typeof registry.get === 'function' && registry.has(baseToken)) {
+            val = registry.get(baseToken);
+        } else if (typeof window !== "undefined" && window[baseToken]) {
+            val = window[baseToken];
+        } else {
+            val = undefined;
+        }
+
+        if (path.length === 1) {
+            if (peek() === "(" && typeof val === "function") {
+                consume();
+                let args = [];
+                if (peek() !== ")") {
+                    args.push(unref((yield* parse())));
+                    while (peek() === ",") {
+                        consume();
+                        args.push(unref((yield* parse())));
+                    }
+                }
+                if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
+                consume();
+                return invoke(val, undefined, args);
+            }
+            return val;
+        }
+
+        const parent = readPath(val, path.slice(1, -1), true);
+        if (!parent.found) return undefined;
+        val = parent.value;
+
+        let ref = new Ref(val, path[path.length - 1]);
+
+        if (peek() === "(") {
+            consume();
+            let args = [];
+            if (peek() !== ")") {
+                args.push(unref((yield* parse())));
+                while (peek() === ",") {
+                    consume();
+                    args.push(unref((yield* parse())));
+                }
+            }
+            if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
+                consume();
+
+            if (ref.isArrayContext) {
+                return ref.obj.map(item => {
+                    let func = item ? item[ref.prop] : undefined;
+                    return typeof func === "function" ? invoke(func, item, args) : undefined;
+                });
+            } else {
+                let func = ref.obj ? ref.obj[ref.prop] : undefined;
+                if (typeof func === "function") {
+                    return invoke(func, ref.obj, args);
+                }
+            }
+        }
+
+        return ref;
+    }
+

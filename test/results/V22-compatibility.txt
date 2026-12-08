@@ -1,0 +1,43 @@
+{"mode":"processOperators","expr":"$(true ? $add(1,2) : 0)","exclude":["$add"],"actual":"$(true ? $add(1,2) : 0)","calls":0,"expectedCalls":0,"pass":null}
+{"mode":"processOperators","expr":"$(true ? $object.bump() : 0)","exclude":[],"actual":7,"calls":1,"expected":7,"expectedCalls":1,"pass":true}
+{"mode":"processOperators","expr":"$(false ? $object.bump() : 0)","exclude":[],"actual":0,"calls":0,"expected":0,"expectedCalls":0,"pass":true}
+{"mode":"processOperators","expr":"$(false && $(object.bump()))","exclude":[],"actual":false,"calls":0,"expected":false,"expectedCalls":0,"pass":true}
+{"mode":"processOperators","expr":"$(true ? $(object.bump()) : 0) $(object.bump())","exclude":[],"actual":"7 7","calls":2,"expected":"7 7","expectedCalls":2,"pass":true}
+{"mode":"processOperators","expr":"$(true ? 'a,b' : $(object.bump()))","exclude":[],"actual":"a,b","calls":0,"expected":"a,b","expectedCalls":0,"pass":true}
+{"mode":"processOperators","expr":"$add(1,2)","exclude":["$add"],"actual":"$add(1,2)","calls":0,"expected":"$add(1,2)","expectedCalls":0,"pass":true}
+{"mode":"processOperatorsAsync","expr":"$(true ? $add(1,2) : 0)","exclude":["$add"],"actual":"$(true ? $add(1,2) : 0)","calls":0,"expectedCalls":0,"pass":null}
+{"mode":"processOperatorsAsync","expr":"$(true ? $object.bump() : 0)","exclude":[],"actual":7,"calls":1,"expected":7,"expectedCalls":1,"pass":true}
+{"mode":"processOperatorsAsync","expr":"$(false ? $object.bump() : 0)","exclude":[],"actual":0,"calls":0,"expected":0,"expectedCalls":0,"pass":true}
+{"mode":"processOperatorsAsync","expr":"$(false && $(object.bump()))","exclude":[],"actual":false,"calls":0,"expected":false,"expectedCalls":0,"pass":true}
+{"mode":"processOperatorsAsync","expr":"$(true ? $(object.bump()) : 0) $(object.bump())","exclude":[],"actual":"7 7","calls":2,"expected":"7 7","expectedCalls":2,"pass":true}
+{"mode":"processOperatorsAsync","expr":"$(true ? 'a,b' : $(object.bump()))","exclude":[],"actual":"a,b","calls":0,"expected":"a,b","expectedCalls":0,"pass":true}
+{"mode":"processOperatorsAsync","expr":"$add(1,2)","exclude":["$add"],"actual":"$add(1,2)","calls":0,"expected":"$add(1,2)","expectedCalls":0,"pass":true}
+{"expr":"1 @ 2","result":"null"}
+{"expr":"1 2","result":"null"}
+safeParse error: Expected expression (Expr: "1 +") SyntaxError: Expected expression
+    at parsePrimary (file:///tmp/e22/src/modules/evaluate/operators.js:255:64)
+    at parseMultiplicative (file:///tmp/e22/src/modules/evaluate/operators.js:241:21)
+    at parseAdditive (file:///tmp/e22/src/modules/evaluate/operators.js:232:26)
+    at parseComparison (file:///tmp/e22/src/modules/evaluate/operators.js:210:21)
+    at parseAnd (file:///tmp/e22/src/modules/evaluate/operators.js:199:21)
+    at parseOr (file:///tmp/e22/src/modules/evaluate/operators.js:188:21)
+    at parseTernary (file:///tmp/e22/src/modules/evaluate/operators.js:176:23)
+    at parseAssignment (file:///tmp/e22/src/modules/evaluate/operators.js:164:23)
+    at parse (file:///tmp/e22/src/modules/evaluate/operators.js:160:17)
+    at safeParse (file:///tmp/e22/src/modules/evaluate/operators.js:380:24)
+{"expr":"1 +","result":"null"}
+safeParse error: Expected closing parenthesis (Expr: "(1 + 2") SyntaxError: Expected closing parenthesis
+    at parsePrimary (file:///tmp/e22/src/modules/evaluate/operators.js:288:39)
+    at parseMultiplicative (file:///tmp/e22/src/modules/evaluate/operators.js:241:21)
+    at parseAdditive (file:///tmp/e22/src/modules/evaluate/operators.js:229:21)
+    at parseComparison (file:///tmp/e22/src/modules/evaluate/operators.js:210:21)
+    at parseAnd (file:///tmp/e22/src/modules/evaluate/operators.js:199:21)
+    at parseOr (file:///tmp/e22/src/modules/evaluate/operators.js:188:21)
+    at parseTernary (file:///tmp/e22/src/modules/evaluate/operators.js:176:23)
+    at parseAssignment (file:///tmp/e22/src/modules/evaluate/operators.js:164:23)
+    at parse (file:///tmp/e22/src/modules/evaluate/operators.js:160:17)
+    at safeParse (file:///tmp/e22/src/modules/evaluate/operators.js:380:24)
+{"expr":"(1 + 2","result":"null"}
+{"expr":"true ? 1 : 0","result":"1"}
+{"mode":"evaluateSync","siblingOrder":["a","b"],"result":"1 2"}
+{"mode":"evaluateAsync","siblingOrder":["a","b"],"result":"1 2"}

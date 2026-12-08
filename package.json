@@ -49,7 +49,7 @@
   },
   "homepage": "https://CoCreateJS.com/docs/evaluate",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "@cocreate/utils": "^2.0.3",

@@ -1,10 +1,9 @@
-# CoCreate Evaluate Specifications
+# CoCreate Evaluate specifications
 
-These documents define the package boundary and evaluator contract. The
-[README](../README.md) is the usage guide.
+These documents describe the current implementation of the declarative execution language, including its supported behavior and known limitations. The [README](../README.md) is the usage guide.
 
-## Specifications
+- [Language and syntax](evaluate.md): OperatorJS, structured Evaluate and hybrid expressions.
+- [API](api.md): public exports, execution options, scopes and results.
+- [Architecture](architecture.md): environment boundaries, shared execution and parser implementation.
 
-- [Architecture](architecture.md): package entry points and environment scopes.
-- [API](api.md): evaluator functions and their inputs.
-- [AST syntax](ast.md): supported declarative operations and control flow.
+The implementation is a development integration candidate. The specifications do not certify security isolation or production readiness.

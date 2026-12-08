@@ -1,0 +1,6 @@
+# V9 — reference path optimization and matcher experiments
+Baseline V8. Only source change: skip bracket normalization regex for ordinary dotted references and reuse split array rather than destructuring a second array. No operator removals or AST traversal changes. Two new tests cover reference identity, numeric paths, undefined vs missing, mixed calls and interpolation.
+
+Two experimental call matchers (pre-indexed opening parentheses and backward local identifier scanning) were discarded: existing tests passed but benchmarks showed inconsistent or worse performance. V8 plainReferencePlan remains unchanged. No claim of universal speedup: three benchmark runs of retained change varied, particularly eight references and mixed expressions. Final run recorded in REFACTOR-V9-BENCHMARK.txt; columns baseline V8 and candidate V9, milliseconds, median of seven rounds of 10,000 evaluations. Reproduce with node benchmarks/operator-v8.mjs /path/to/v8 /path/to/v9. Node v22.16.0.
+
+143/144 tests passed; native globals test cannot load @cocreate/kms. Browser, real Render/DB integration, memory and conditional laziness not validated or changed. No GitHub updates. Recommend stopping matcher micro-optimization unless profiling identifies a bottleneck; conditional semantics deserve separate review before authorization deployment.

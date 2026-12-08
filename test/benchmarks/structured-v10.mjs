@@ -1,0 +1,4 @@
+import {evaluateSync,evaluateAsync} from '../../src/modules/evaluate/index.js';
+import {performance} from 'node:perf_hooks';
+const cases={literalArray:Array.from({length:64},(_,i)=>i),mixedArray:[1,2,'$object.quantity',null,true,{'$Math.max':[3,4]}],document:{name:'$object.name',quantity:'$object.quantity',active:true,nested:{a:1,b:2}},assignment:{'$object.total':'$(object.quantity * 5)'},nestedArray:[[1,2],[3,4],{a:5}]};
+for(const [name,executeAST] of Object.entries(cases)) for(const async of [false,true]){const evaluate=async?evaluateAsync:evaluateSync;const run=async()=>{const start=performance.now();for(let i=0;i<3000;i++){const r=evaluate({executeAST,sandbox:{object:{name:'Frankie',quantity:i}}});if(async)await r;}return performance.now()-start;};await run();const times=[];for(let i=0;i<7;i++)times.push(await run());times.sort((a,b)=>a-b);console.log(name,async?'async':'sync',times[3].toFixed(2));}

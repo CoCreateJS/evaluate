@@ -1,0 +1,8 @@
+V6 V7 median ms, 5000 evaluations, 7 rounds
+simple 10.38 9.31
+math 13.71 13.93
+nested 157.65 156.89
+siblings 165.42 165.82
+bare 10.97 12.72
+long JSON 190.17 180.16
+record filter 9.52 9.50

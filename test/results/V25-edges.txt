@@ -1,0 +1,60 @@
+{"mode":"processOperators","expr":"$( $(object.bump()) +","result":"$( 7 +","calls":1,"params":[]}
+safeParse error: Expected expression (Expr: " __LAZY_0__ + ") SyntaxError: Expected expression
+    at parsePrimary (file:///tmp/v25/src/modules/evaluate/operators.js:255:64)
+    at parseMultiplicative (file:///tmp/v25/src/modules/evaluate/operators.js:241:21)
+    at parseAdditive (file:///tmp/v25/src/modules/evaluate/operators.js:232:26)
+    at parseComparison (file:///tmp/v25/src/modules/evaluate/operators.js:210:21)
+    at parseAnd (file:///tmp/v25/src/modules/evaluate/operators.js:199:21)
+    at parseOr (file:///tmp/v25/src/modules/evaluate/operators.js:188:21)
+    at parseTernary (file:///tmp/v25/src/modules/evaluate/operators.js:176:23)
+    at parseAssignment (file:///tmp/v25/src/modules/evaluate/operators.js:164:23)
+    at parse (file:///tmp/v25/src/modules/evaluate/operators.js:160:17)
+    at safeParse (file:///tmp/v25/src/modules/evaluate/operators.js:380:9)
+{"mode":"processOperators","expr":"$( $(object.bump()) + )","result":"","calls":0,"params":[]}
+safeParse error: Expected expression (Expr: " __LAZY_0__ + ") SyntaxError: Expected expression
+    at parsePrimary (file:///tmp/v25/src/modules/evaluate/operators.js:255:64)
+    at parseMultiplicative (file:///tmp/v25/src/modules/evaluate/operators.js:241:21)
+    at parseAdditive (file:///tmp/v25/src/modules/evaluate/operators.js:232:26)
+    at parseComparison (file:///tmp/v25/src/modules/evaluate/operators.js:210:21)
+    at parseAnd (file:///tmp/v25/src/modules/evaluate/operators.js:199:21)
+    at parseOr (file:///tmp/v25/src/modules/evaluate/operators.js:188:21)
+    at parseTernary (file:///tmp/v25/src/modules/evaluate/operators.js:176:23)
+    at parseAssignment (file:///tmp/v25/src/modules/evaluate/operators.js:164:23)
+    at parse (file:///tmp/v25/src/modules/evaluate/operators.js:160:17)
+    at safeParse (file:///tmp/v25/src/modules/evaluate/operators.js:380:9)
+{"mode":"processOperators","expr":"prefix $( $(object.bump()) + ) suffix","result":"","calls":0,"params":[]}
+{"mode":"processOperators","expr":"$(true ? $param(7) : 0)","result":"","calls":0,"params":[7]}
+{"mode":"processOperators","expr":"$(true ? $param($(object.load())) : 0)","result":{"value":"$$PARAM_1$$","params":[{},{}],"objectRegistry":{}},"calls":1,"params":[{},{}]}
+{"mode":"processOperators","expr":"$(false ? $param($(object.load())) : 0)","result":0,"calls":0,"params":[]}
+{"mode":"processOperators","expr":"$(true ? $add(1,2) : 0)","result":"$(true ? $add(1,2) : 0)","calls":0,"params":[]}
+{"mode":"processOperators","expr":"$(true ? `hello` : 0)","result":"hello","calls":0,"params":[]}
+{"mode":"processOperatorsAsync","expr":"$( $(object.bump()) +","result":"$( 7 +","calls":1,"params":[]}
+safeParse error: Expected expression (Expr: " __LAZY_0__ + ") SyntaxError: Expected expression
+    at parsePrimary (file:///tmp/v25/src/modules/evaluate/operators.js:255:64)
+    at parseMultiplicative (file:///tmp/v25/src/modules/evaluate/operators.js:241:21)
+    at parseAdditive (file:///tmp/v25/src/modules/evaluate/operators.js:232:26)
+    at parseComparison (file:///tmp/v25/src/modules/evaluate/operators.js:210:21)
+    at parseAnd (file:///tmp/v25/src/modules/evaluate/operators.js:199:21)
+    at parseOr (file:///tmp/v25/src/modules/evaluate/operators.js:188:21)
+    at parseTernary (file:///tmp/v25/src/modules/evaluate/operators.js:176:23)
+    at parseAssignment (file:///tmp/v25/src/modules/evaluate/operators.js:164:23)
+    at parse (file:///tmp/v25/src/modules/evaluate/operators.js:160:17)
+    at safeParse (file:///tmp/v25/src/modules/evaluate/operators.js:380:9)
+{"mode":"processOperatorsAsync","expr":"$( $(object.bump()) + )","result":"","calls":0,"params":[]}
+safeParse error: Expected expression (Expr: " __LAZY_0__ + ") SyntaxError: Expected expression
+    at parsePrimary (file:///tmp/v25/src/modules/evaluate/operators.js:255:64)
+    at parseMultiplicative (file:///tmp/v25/src/modules/evaluate/operators.js:241:21)
+    at parseAdditive (file:///tmp/v25/src/modules/evaluate/operators.js:232:26)
+    at parseComparison (file:///tmp/v25/src/modules/evaluate/operators.js:210:21)
+    at parseAnd (file:///tmp/v25/src/modules/evaluate/operators.js:199:21)
+    at parseOr (file:///tmp/v25/src/modules/evaluate/operators.js:188:21)
+    at parseTernary (file:///tmp/v25/src/modules/evaluate/operators.js:176:23)
+    at parseAssignment (file:///tmp/v25/src/modules/evaluate/operators.js:164:23)
+    at parse (file:///tmp/v25/src/modules/evaluate/operators.js:160:17)
+    at safeParse (file:///tmp/v25/src/modules/evaluate/operators.js:380:9)
+{"mode":"processOperatorsAsync","expr":"prefix $( $(object.bump()) + ) suffix","result":"","calls":0,"params":[]}
+{"mode":"processOperatorsAsync","expr":"$(true ? $param(7) : 0)","result":"","calls":0,"params":[7]}
+{"mode":"processOperatorsAsync","expr":"$(true ? $param($(object.load())) : 0)","result":"","calls":1,"params":[{},{}]}
+{"mode":"processOperatorsAsync","expr":"$(false ? $param($(object.load())) : 0)","result":0,"calls":0,"params":[]}
+{"mode":"processOperatorsAsync","expr":"$(true ? $add(1,2) : 0)","result":"$(true ? $add(1,2) : 0)","calls":0,"params":[]}
+{"mode":"processOperatorsAsync","expr":"$(true ? `hello` : 0)","result":"hello","calls":0,"params":[]}

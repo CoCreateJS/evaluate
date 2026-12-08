@@ -1,0 +1,8 @@
+scalar evaluateSync 23.07 16.75
+scalar evaluateAsync 22.91 17.12
+large-scope scalar evaluateSync 280.22 247.97
+large-scope scalar evaluateAsync 286.51 251.48
+array evaluateSync 20.06 20.21
+array evaluateAsync 23.10 25.60
+nested evaluateSync 22.72 24.56
+nested evaluateAsync 25.43 26.21

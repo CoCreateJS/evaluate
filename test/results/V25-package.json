@@ -1,0 +1,156 @@
+[
+  {
+    "id": "@cocreate/evaluate@2.0.0",
+    "name": "@cocreate/evaluate",
+    "version": "2.0.0",
+    "size": 54842,
+    "unpackedSize": 220326,
+    "shasum": "f7571ae285e5b69fe10d932bfffcf77cbfb2cb47",
+    "integrity": "sha512-02ZpNGQ2BdVDJXNWNW5mCN6cysChWRG8iBKaPCLrVWlq9SRCVv6vIrqHS4PgRfpHt7/3hqYlLHIiaTZlqZpjgA==",
+    "filename": "cocreate-evaluate-2.0.0.tgz",
+    "files": [
+      {
+        "path": "CHANGELOG.md",
+        "size": 1132,
+        "mode": 420
+      },
+      {
+        "path": "LICENSE",
+        "size": 35364,
+        "mode": 420
+      },
+      {
+        "path": "README.md",
+        "size": 12786,
+        "mode": 420
+      },
+      {
+        "path": "docs/index.html",
+        "size": 509,
+        "mode": 420
+      },
+      {
+        "path": "package.json",
+        "size": 1177,
+        "mode": 420
+      },
+      {
+        "path": "specifications/api.md",
+        "size": 1732,
+        "mode": 420
+      },
+      {
+        "path": "specifications/architecture.md",
+        "size": 864,
+        "mode": 420
+      },
+      {
+        "path": "specifications/evaluate.md",
+        "size": 986,
+        "mode": 420
+      },
+      {
+        "path": "specifications/README.md",
+        "size": 381,
+        "mode": 420
+      },
+      {
+        "path": "src/client.js",
+        "size": 345,
+        "mode": 420
+      },
+      {
+        "path": "src/modules/evaluate/browserGlobals.js",
+        "size": 5202,
+        "mode": 420
+      },
+      {
+        "path": "src/modules/evaluate/index.js",
+        "size": 45231,
+        "mode": 420
+      },
+      {
+        "path": "src/modules/evaluate/operators.js",
+        "size": 54354,
+        "mode": 420
+      },
+      {
+        "path": "src/modules/evaluate/server.js",
+        "size": 1007,
+        "mode": 420
+      },
+      {
+        "path": "src/modules/evaluate/serverGlobals.js",
+        "size": 3986,
+        "mode": 420
+      },
+      {
+        "path": "src/modules/evaluate/sharedGlobals.js",
+        "size": 8248,
+        "mode": 420
+      },
+      {
+        "path": "src/modules/helpers/dataQuery.js",
+        "size": 13769,
+        "mode": 420
+      },
+      {
+        "path": "src/modules/helpers/dotNotationToObject.js",
+        "size": 2311,
+        "mode": 420
+      },
+      {
+        "path": "src/modules/helpers/file/content.js",
+        "size": 8638,
+        "mode": 420
+      },
+      {
+        "path": "src/modules/helpers/file/contentType.js",
+        "size": 2267,
+        "mode": 420
+      },
+      {
+        "path": "src/modules/helpers/file/contentTypes.js",
+        "size": 5978,
+        "mode": 420
+      },
+      {
+        "path": "src/modules/helpers/file/index.js",
+        "size": 221,
+        "mode": 420
+      },
+      {
+        "path": "src/modules/helpers/getClockOffset.js",
+        "size": 1660,
+        "mode": 420
+      },
+      {
+        "path": "src/modules/helpers/getValueFromObject.js",
+        "size": 646,
+        "mode": 420
+      },
+      {
+        "path": "src/modules/helpers/ObjectId.js",
+        "size": 2145,
+        "mode": 420
+      },
+      {
+        "path": "src/modules/helpers/queryElements.js",
+        "size": 7522,
+        "mode": 420
+      },
+      {
+        "path": "src/modules/helpers/uuid.js",
+        "size": 1435,
+        "mode": 420
+      },
+      {
+        "path": "src/server.js",
+        "size": 430,
+        "mode": 420
+      }
+    ],
+    "entryCount": 28,
+    "bundled": []
+  }
+]

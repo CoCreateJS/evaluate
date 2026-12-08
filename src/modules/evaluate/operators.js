@@ -16,6 +16,7 @@
  *
  ********************************************************************************/
 
+import { dotNotationToObject } from "../helpers/dotNotationToObject.js";
 import { getValueFromObject } from "../helpers/getValueFromObject.js";
 import { ObjectId } from "../helpers/ObjectId.js";
 import { queryElements } from "../helpers/queryElements.js";
@@ -52,16 +53,43 @@ const mathFunctions = {
     Number: (v) => Number(v)
 };
 
+// Shared property traversal. Projection is a string-parser policy, not an AST policy.
+function isList(value) {
+    return Array.isArray(value) ||
+        (typeof NodeList !== "undefined" && value instanceof NodeList) ||
+        (typeof HTMLCollection !== "undefined" && value instanceof HTMLCollection);
+}
+
+function readPath(value, path, project = false) {
+    let owner;
+    for (const property of path) {
+        if (value == null) return { found: false, value: undefined };
+        owner = value;
+        if (project && isList(value) && !(property in value)) {
+            value = Array.from(value, item => item ? item[property] : undefined);
+        } else {
+            if (!project && !(property in Object(value))) return { found: false, value: undefined };
+            value = value[property];
+        }
+    }
+    return { found: true, value, owner };
+}
+
+// Callers retain their receiver, constructor and error-handling policies.
+function invoke(value, receiver, args, construct = false) {
+    return construct ? Reflect.construct(value, args) : Reflect.apply(value, receiver, args);
+}
+
+function argumentList(value) {
+    return Array.isArray(value) ? value : [value];
+}
+
 class Ref {
     constructor(obj, prop) {
         this.obj = obj;
         this.prop = prop;
 
-        let isList = Array.isArray(obj) ||
-            (typeof NodeList !== "undefined" && obj instanceof NodeList) ||
-            (typeof HTMLCollection !== "undefined" && obj instanceof HTMLCollection);
-
-        this.isArrayContext = isList && !(prop in obj);
+        this.isArrayContext = isList(obj) && !(prop in obj);
 
         if (this.isArrayContext && !Array.isArray(this.obj)) {
             this.obj = Array.from(this.obj);
@@ -102,66 +130,88 @@ function isQuotedStringLiteral(value) {
     return true;
 }
 
-export function safeParse(expression, registry = new Map()) {
+const tokenCache = new Map();
+const TOKEN_CACHE_LIMIT = 256;
+const comparisonOperators = new Set([">", "<", ">=", "<=", "===", "!==", "==", "!="]);
+
+export function safeParse(expression, registry = new Map(), validateOnly = false) {
     if (typeof expression !== "string") return expression;
 
     let currentExpr = expression.trim();
     if (!currentExpr) return null;
 
     const tokenizerRegex = /('[^']*'|"[^"]*"|\d+(?:\.\d+)?|>=|<=|===|!==|==|!=|&&|\|\||[a-zA-Z_][a-zA-Z0-9_\.]*|[\+\-\*\/\%\(\)\?\:\>\<\!\,\=])/g;
-    const tokens = currentExpr.match(tokenizerRegex) || [];
+    let tokens = tokenCache.get(currentExpr);
+    if (!tokens) {
+        tokens = currentExpr.match(tokenizerRegex) || [];
+        if (currentExpr.replace(tokenizerRegex, "").trim()) return null;
+        if (currentExpr.length <= 1024) {
+            if (tokenCache.size >= TOKEN_CACHE_LIMIT) tokenCache.delete(tokenCache.keys().next().value);
+            tokenCache.set(currentExpr, tokens);
+        }
+    }
     let pos = 0;
 
     function peek() { return tokens[pos]; }
     function consume() { return tokens[pos++]; }
 
-    function parse() {
-        return parseAssignment();
+    // BEGIN GENERATED DIRECT GRAMMAR
+    function parse(active = true) {
+        return (parseAssignment(active));
     }
 
-    function parseAssignment() {
-        let left = parseTernary();
+    function parseAssignment(active) {
+        const left = (parseTernary(active));
         if (peek() === "=") {
             consume();
-            let right = unref(parseAssignment());
-            if (left instanceof Ref) {
-                return left.set(right);
-            }
-            return right;
+            const right = (parseAssignment(active));
+            if (!active) return undefined;
+            const value = unref(right);
+            return left instanceof Ref ? left.set(value) : value;
         }
         return left;
     }
 
-    function parseTernary() {
-        let left = parseLogical();
-        if (peek() === "?") {
+    function parseTernary(active) {
+        const left = (parseOr(active));
+        if (peek() !== "?") return left;
+        consume();
+        const condition = active && Boolean(unref(left));
+        const yes = (parseAssignment(condition));
+        if (peek() !== ":") throw new SyntaxError("Expected ':'");
+        consume();
+        const no = (parseAssignment(active && !condition));
+        return active ? unref(condition ? yes : no) : undefined;
+    }
+
+    function parseOr(active) {
+        let left = (parseAnd(active));
+        while (peek() === "||") {
             consume();
-            let trueExpr = parseTernary();
-            if (peek() === ":") {
-                consume();
-                let falseExpr = parseTernary();
-                return unref(left) ? unref(trueExpr) : unref(falseExpr);
-            }
+            const value = active ? unref(left) : undefined;
+            const right = (parseAnd(active && !value));
+            left = active ? value || unref(right) : undefined;
         }
         return left;
     }
 
-    function parseLogical() {
-        let left = parseComparison();
-        while (peek() === "&&" || peek() === "||") {
-            let op = consume();
-            let right = parseComparison();
-            if (op === "&&") left = unref(left) && unref(right);
-            if (op === "||") left = unref(left) || unref(right);
+    function parseAnd(active) {
+        let left = (parseComparison(active));
+        while (peek() === "&&") {
+            consume();
+            const value = active ? unref(left) : undefined;
+            const right = parseComparison(active && Boolean(value));
+            left = active ? value && unref(right) : undefined;
         }
         return left;
     }
 
-    function parseComparison() {
-        let left = parseAdditive();
-        while ([">", "<", ">=", "<=", "===", "!==", "==", "!="].includes(peek())) {
+    function parseComparison(active) {
+        let left = (parseAdditive(active));
+        while (comparisonOperators.has(peek())) {
             let op = consume();
-            let right = parseAdditive();
+            let right = (parseAdditive(active));
+            if (!active) continue;
             let l = unref(left), r = unref(right);
             if (op === ">") left = l > r;
             if (op === "<") left = l < r;
@@ -175,22 +225,24 @@ export function safeParse(expression, registry = new Map()) {
         return left;
     }
 
-    function parseAdditive() {
-        let left = parseMultiplicative();
-        while (["+", "-"].includes(peek())) {
+    function parseAdditive(active) {
+        let left = (parseMultiplicative(active));
+        while (peek() === "+" || peek() === "-") {
             let op = consume();
-            let right = parseMultiplicative();
+            let right = (parseMultiplicative(active));
+            if (!active) continue;
             if (op === "+") left = unref(left) + unref(right);
             if (op === "-") left = unref(left) - unref(right);
         }
         return left;
     }
 
-    function parseMultiplicative() {
-        let left = parsePrimary();
-        while (["*", "/", "%"].includes(peek())) {
+    function parseMultiplicative(active) {
+        let left = (parsePrimary(active));
+        while (peek() === "*" || peek() === "/" || peek() === "%") {
             let op = consume();
-            let right = parsePrimary();
+            let right = (parsePrimary(active));
+            if (!active) continue;
             if (op === "*") left = unref(left) * unref(right);
             if (op === "/") left = unref(left) / unref(right);
             if (op === "%") left = unref(left) % unref(right);
@@ -198,9 +250,29 @@ export function safeParse(expression, registry = new Map()) {
         return left;
     }
 
-    function parsePrimary() {
+    function parsePrimary(active) {
         let token = consume();
-        if (!token) return undefined;
+        if (!token || !/^(?:[\w]|['"(\-!])/.test(token)) throw new SyntaxError("Expected expression");
+
+        // Consume skipped syntax without resolving bindings, getters or calls.
+        if (!active) {
+            if (token === "-" || token === "!") (parsePrimary(false));
+            else if (token === "(") {
+                (parse(false));
+                if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
+                consume();
+            } else if (peek() === "(") {
+                consume();
+                if (peek() !== ")") {
+                    (parse(false));
+                    while (peek() === ",") { consume(); (parse(false)); }
+                }
+                if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
+                consume();
+            }
+            return undefined;
+        }
+
 
         if (/^\d/.test(token)) return parseFloat(token);
 
@@ -212,13 +284,14 @@ export function safeParse(expression, registry = new Map()) {
         if (token === "false") return false;
 
         if (token === "(") {
-            let expr = unref(parse());
-            if (peek() === ")") consume();
+            let expr = unref((parse()));
+            if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
+                consume();
             return expr;
         }
 
-        if (token === "-") return -unref(parsePrimary());
-        if (token === "!") return !unref(parsePrimary());
+        if (token === "-") return -unref((parsePrimary(true)));
+        if (token === "!") return !unref((parsePrimary(true)));
 
         if (mathConstants.hasOwnProperty(token)) return mathConstants[token];
 
@@ -226,14 +299,15 @@ export function safeParse(expression, registry = new Map()) {
             consume();
             let args = [];
             if (peek() !== ")") {
-                args.push(unref(parse()));
+                args.push(unref((parse())));
                 while (peek() === ",") {
                     consume();
-                    args.push(unref(parse()));
+                    args.push(unref((parse())));
                 }
             }
-            if (peek() === ")") consume();
-            return mathFunctions[token](...args);
+            if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
+                consume();
+            return invoke(mathFunctions[token], mathFunctions, args);
         }
 
         let path = token.split(".");
@@ -253,30 +327,22 @@ export function safeParse(expression, registry = new Map()) {
                 consume();
                 let args = [];
                 if (peek() !== ")") {
-                    args.push(unref(parse()));
+                    args.push(unref((parse())));
                     while (peek() === ",") {
                         consume();
-                        args.push(unref(parse()));
+                        args.push(unref((parse())));
                     }
                 }
-                if (peek() === ")") consume();
-                return val(...args);
+                if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
+                consume();
+                return invoke(val, undefined, args);
             }
             return val;
         }
 
-        for (let i = 1; i < path.length - 1; i++) {
-            if (val !== null && val !== undefined) {
-                let isList = Array.isArray(val) || (typeof NodeList !== "undefined" && val instanceof NodeList) || (typeof HTMLCollection !== "undefined" && val instanceof HTMLCollection);
-                if (isList && !(path[i] in val)) {
-                    val = Array.from(val).map(item => item ? item[path[i]] : undefined);
-                } else {
-                    val = val[path[i]];
-                }
-            } else {
-                return undefined;
-            }
-        }
+        const parent = readPath(val, path.slice(1, -1), true);
+        if (!parent.found) return undefined;
+        val = parent.value;
 
         let ref = new Ref(val, path[path.length - 1]);
 
@@ -284,23 +350,24 @@ export function safeParse(expression, registry = new Map()) {
             consume();
             let args = [];
             if (peek() !== ")") {
-                args.push(unref(parse()));
+                args.push(unref((parse())));
                 while (peek() === ",") {
                     consume();
-                    args.push(unref(parse()));
+                    args.push(unref((parse())));
                 }
             }
-            if (peek() === ")") consume();
+            if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
+                consume();
 
             if (ref.isArrayContext) {
                 return ref.obj.map(item => {
                     let func = item ? item[ref.prop] : undefined;
-                    return typeof func === "function" ? func.apply(item, args) : undefined;
+                    return typeof func === "function" ? invoke(func, item, args) : undefined;
                 });
             } else {
                 let func = ref.obj ? ref.obj[ref.prop] : undefined;
                 if (typeof func === "function") {
-                    return func.apply(ref.obj, args);
+                    return invoke(func, ref.obj, args);
                 }
             }
         }
@@ -308,12 +375,286 @@ export function safeParse(expression, registry = new Map()) {
         return ref;
     }
 
+    // END GENERATED DIRECT GRAMMAR
     try {
-        return unref(parse());
+        parse(false);
+        if (peek() !== undefined) return null;
+        if (validateOnly) return true;
+        pos = 0;
+        const result = parse();
+        if (peek() !== undefined) return null;
+        return unref(result);
     } catch (error) {
         console.warn(`safeParse error: ${error.message} (Expr: "${expression}")`, error);
         return null;
     }
+}
+
+function safeParseDeferred(expression, registry = new Map(), deferred) {
+    if (typeof expression !== "string") return expression;
+
+    let currentExpr = expression.trim();
+    if (!currentExpr) return null;
+
+    const tokenizerRegex = /('[^']*'|"[^"]*"|\d+(?:\.\d+)?|>=|<=|===|!==|==|!=|&&|\|\||[a-zA-Z_][a-zA-Z0-9_\.]*|[\+\-\*\/\%\(\)\?\:\>\<\!\,\=])/g;
+    let tokens = tokenCache.get(currentExpr);
+    if (!tokens) {
+        tokens = currentExpr.match(tokenizerRegex) || [];
+        if (currentExpr.replace(tokenizerRegex, "").trim()) return null;
+        if (currentExpr.length <= 1024) {
+            if (tokenCache.size >= TOKEN_CACHE_LIMIT) tokenCache.delete(tokenCache.keys().next().value);
+            tokenCache.set(currentExpr, tokens);
+        }
+    }
+    let pos = 0;
+
+    function peek() { return tokens[pos]; }
+    function consume() { return tokens[pos++]; }
+
+    // BEGIN GENERATED DEFERRED GRAMMAR
+    function* parse(active = true) {
+        return (yield* parseAssignment(active));
+    }
+
+    function* parseAssignment(active) {
+        const left = (yield* parseTernary(active));
+        if (peek() === "=") {
+            consume();
+            const right = (yield* parseAssignment(active));
+            if (!active) return undefined;
+            const value = unref(right);
+            return left instanceof Ref ? left.set(value) : value;
+        }
+        return left;
+    }
+
+    function* parseTernary(active) {
+        const left = (yield* parseOr(active));
+        if (peek() !== "?") return left;
+        consume();
+        const condition = active && Boolean(unref(left));
+        const yes = (yield* parseAssignment(condition));
+        if (peek() !== ":") throw new SyntaxError("Expected ':'");
+        consume();
+        const no = (yield* parseAssignment(active && !condition));
+        return active ? unref(condition ? yes : no) : undefined;
+    }
+
+    function* parseOr(active) {
+        let left = (yield* parseAnd(active));
+        while (peek() === "||") {
+            consume();
+            const value = active ? unref(left) : undefined;
+            const right = (yield* parseAnd(active && !value));
+            left = active ? value || unref(right) : undefined;
+        }
+        return left;
+    }
+
+    function* parseAnd(active) {
+        let left = (yield* parseComparison(active));
+        while (peek() === "&&") {
+            consume();
+            const value = active ? unref(left) : undefined;
+            const right = yield* parseComparison(active && Boolean(value));
+            left = active ? value && unref(right) : undefined;
+        }
+        return left;
+    }
+
+    function* parseComparison(active) {
+        let left = (yield* parseAdditive(active));
+        while (comparisonOperators.has(peek())) {
+            let op = consume();
+            let right = (yield* parseAdditive(active));
+            if (!active) continue;
+            let l = unref(left), r = unref(right);
+            if (op === ">") left = l > r;
+            if (op === "<") left = l < r;
+            if (op === ">=") left = l >= r;
+            if (op === "<=") left = l <= r;
+            if (op === "===") left = l === r;
+            if (op === "!==") left = l !== r;
+            if (op === "==") left = l == r;
+            if (op === "!=") left = l != r;
+        }
+        return left;
+    }
+
+    function* parseAdditive(active) {
+        let left = (yield* parseMultiplicative(active));
+        while (peek() === "+" || peek() === "-") {
+            let op = consume();
+            let right = (yield* parseMultiplicative(active));
+            if (!active) continue;
+            if (op === "+") left = unref(left) + unref(right);
+            if (op === "-") left = unref(left) - unref(right);
+        }
+        return left;
+    }
+
+    function* parseMultiplicative(active) {
+        let left = (yield* parsePrimary(active));
+        while (peek() === "*" || peek() === "/" || peek() === "%") {
+            let op = consume();
+            let right = (yield* parsePrimary(active));
+            if (!active) continue;
+            if (op === "*") left = unref(left) * unref(right);
+            if (op === "/") left = unref(left) / unref(right);
+            if (op === "%") left = unref(left) % unref(right);
+        }
+        return left;
+    }
+
+    function* parsePrimary(active) {
+        let token = consume();
+        if (!token || !/^(?:[\w]|['"(\-!])/.test(token)) throw new SyntaxError("Expected expression");
+
+        // Consume skipped syntax without resolving bindings, getters or calls.
+        if (!active) {
+            if (token === "-" || token === "!") (yield* parsePrimary(false));
+            else if (token === "(") {
+                (yield* parse(false));
+                if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
+                consume();
+            } else if (peek() === "(") {
+                consume();
+                if (peek() !== ")") {
+                    (yield* parse(false));
+                    while (peek() === ",") { consume(); (yield* parse(false)); }
+                }
+                if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
+                consume();
+            }
+            return undefined;
+        }
+
+
+        if (deferred?.has(token)) {
+            const value = deferred.get(token)();
+            return value instanceof Promise ? yield value : value;
+        }
+
+        if (/^\d/.test(token)) return parseFloat(token);
+
+        if (token.startsWith("'") || token.startsWith('"')) {
+            return token.slice(1, -1);
+        }
+
+        if (token === "true") return true;
+        if (token === "false") return false;
+
+        if (token === "(") {
+            let expr = unref((yield* parse()));
+            if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
+                consume();
+            return expr;
+        }
+
+        if (token === "-") return -unref((yield* parsePrimary(true)));
+        if (token === "!") return !unref((yield* parsePrimary(true)));
+
+        if (mathConstants.hasOwnProperty(token)) return mathConstants[token];
+
+        if (peek() === "(" && mathFunctions.hasOwnProperty(token)) {
+            consume();
+            let args = [];
+            if (peek() !== ")") {
+                args.push(unref((yield* parse())));
+                while (peek() === ",") {
+                    consume();
+                    args.push(unref((yield* parse())));
+                }
+            }
+            if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
+                consume();
+            return invoke(mathFunctions[token], mathFunctions, args);
+        }
+
+        let path = token.split(".");
+        let baseToken = path[0];
+        let val;
+
+        if (registry && typeof registry.get === 'function' && registry.has(baseToken)) {
+            val = registry.get(baseToken);
+        } else if (typeof window !== "undefined" && window[baseToken]) {
+            val = window[baseToken];
+        } else {
+            val = undefined;
+        }
+
+        if (path.length === 1) {
+            if (peek() === "(" && typeof val === "function") {
+                consume();
+                let args = [];
+                if (peek() !== ")") {
+                    args.push(unref((yield* parse())));
+                    while (peek() === ",") {
+                        consume();
+                        args.push(unref((yield* parse())));
+                    }
+                }
+                if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
+                consume();
+                return invoke(val, undefined, args);
+            }
+            return val;
+        }
+
+        const parent = readPath(val, path.slice(1, -1), true);
+        if (!parent.found) return undefined;
+        val = parent.value;
+
+        let ref = new Ref(val, path[path.length - 1]);
+
+        if (peek() === "(") {
+            consume();
+            let args = [];
+            if (peek() !== ")") {
+                args.push(unref((yield* parse())));
+                while (peek() === ",") {
+                    consume();
+                    args.push(unref((yield* parse())));
+                }
+            }
+            if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
+                consume();
+
+            if (ref.isArrayContext) {
+                return ref.obj.map(item => {
+                    let func = item ? item[ref.prop] : undefined;
+                    return typeof func === "function" ? invoke(func, item, args) : undefined;
+                });
+            } else {
+                let func = ref.obj ? ref.obj[ref.prop] : undefined;
+                if (typeof func === "function") {
+                    return invoke(func, ref.obj, args);
+                }
+            }
+        }
+
+        return ref;
+    }
+
+    // END GENERATED DEFERRED GRAMMAR
+    try {
+        parse(false).next();
+        if (peek() !== undefined) return null;
+        pos = 0;
+    } catch { return null; }
+    const iterator = parse();
+    function advance(value, rejected = false) {
+        try {
+            const step = rejected ? iterator.throw(value) : iterator.next(value);
+            if (step.done) return peek() === undefined ? unref(step.value) : null;
+            return Promise.resolve(step.value).then(
+                result => advance(result), error => advance(error, true));
+        } catch (error) {
+            console.warn(`safeParse error: ${error.message} (Expr: "${expression}")`, error);
+            return null;
+        }
+    }
+    return advance();
 }
 
 export const globalOperatorNames = new Set(sharedGlobalOperators.keys());
@@ -367,8 +708,118 @@ const isConstructor = (func, name) => {
     return false;
 };
 
-const findInnermostOperator = (expression) => {
-    let parens = [];
+// Locate conditional math before executing its nested operators. Quoted text
+// is opaque; the ordinary matcher remains responsible for other expressions.
+function quotedEnd(text, start) {
+    const quote = text[start];
+    let width = 1;
+    if (quote === "`") while (text[start + width] === quote) width++;
+    const delimiter = quote.repeat(width);
+    for (let i = start + width; i < text.length; i++) {
+        if (text[i] === "\\") { i++; continue; }
+        if (text.startsWith(delimiter, i)) return i + width;
+    }
+    return text.length;
+}
+
+function callEnd(text, start) {
+    let depth = 1;
+    for (let i = start + 1; i < text.length; i++) {
+        const c = text[i];
+        if (c === "'" || c === '"' || c === "`") { i = quotedEnd(text, i) - 1; continue; }
+        if (c === "(") depth++;
+        if (c === ")" && --depth === 0) return i + 1;
+    }
+    return -1;
+}
+
+function conditionalMath(expression) {
+    let candidate;
+    for (let i = 0; i < expression.length; i++) {
+        const c = expression[i];
+        if (c === "\\") { i++; continue; }
+        if (c === "'" || c === '"' || c === "`") { i = quotedEnd(expression, i) - 1; continue; }
+        if (c !== "$" || /[\w$]/.test(expression[i - 1] || "")) continue;
+        const match = expression.slice(i).match(/^\$\s*\(/);
+        if (!match) continue;
+        const open = i + match[0].length - 1;
+        const end = callEnd(expression, open);
+        if (end < 0) continue;
+        const args = expression.slice(open + 1, end - 1);
+        if (/[?]|&&|\|\|/.test(args) && /\$|`|ObjectId\(/.test(args)) {
+            candidate = { operator: "$", start: i, args, fullMatch: expression.slice(i, end), lazyMath: true };
+            i = end - 1;
+        }
+    }
+    return candidate;
+}
+
+function evaluateConditionalMath(args, element, registry, exclude, params, validateOnly = false) {
+    const deferred = new Map();
+    let expression = "", start = 0;
+    for (let i = 0; i < args.length; i++) {
+        const c = args[i];
+        if (c === "'" || c === '"') { i = quotedEnd(args, i) - 1; continue; }
+        let end;
+        if (c === "`") end = quotedEnd(args, i);
+        else {
+            const match = args.slice(i).match(/^(?:\$[\w-]*|ObjectId(?=\s*\())/);
+            if (!match || /[\w$]/.test(args[i - 1] || "")) continue;
+            end = i + match[0].length;
+            end += args.slice(end).match(/^(?:\.[\w$-]+|\[\d+\])*/)[0].length;
+            const call = args.slice(end).match(/^\s*\(/);
+            if (call) end = callEnd(args, end + call[0].length - 1);
+        }
+        if (end <= i) continue;
+        const source = args.slice(i, end);
+        let token = `__LAZY_${deferred.size}__`;
+        while (args.includes(token) || deferred.has(token)) token += "_";
+        deferred.set(token, () => {
+            const root = source.match(/^\$[\w-]*/)?.[0];
+            if (exclude.includes(root)) return undefined;
+            const method = source.match(/^\$([\w]+)(\.[\w.]+\(.*\))$/s);
+            const input = method && registry.has(method[1]) ? `$( ${method[1]}${method[2]} )` : source;
+            const localParams = [];
+            const result = processOperators(element, input, exclude, null, localParams, registry);
+            if (result?.params && Array.isArray(result.params) && result.objectRegistry === registry)
+                return resumeOperators(element, result, exclude, null, registry, root === "$param" ? params : undefined);
+            if (root === "$param") params.push(...localParams);
+            return result;
+        });
+        expression += args.slice(start, i) + token;
+        start = end;
+        i = end - 1;
+    }
+    const masked = expression + args.slice(start);
+    return validateOnly ? safeParse(masked, registry, true) : safeParseDeferred(masked, registry, deferred);
+}
+
+// Validate nested math before the inside-out matcher can execute its children.
+function invalidNestedMath(value, registry) {
+    let outerEnd = -1;
+    for (let i = 0; i < value.length; i++) {
+        const c = value[i];
+        if (c === "\\") { i++; continue; }
+        if (c === "'" || c === '"' || c === "`") { i = quotedEnd(value, i) - 1; continue; }
+        if (c !== "$" || /[\w$]/.test(value[i - 1] || "")) continue;
+        const match = value.slice(i).match(/^\$\s*\(/);
+        if (!match) continue;
+        const open = i + match[0].length - 1;
+        const end = callEnd(value, open);
+        if (end < 0) return { start: i, end: value.length };
+        const args = value.slice(open + 1, end - 1);
+        const nested = /\$|`|ObjectId\(/.test(args);
+        if ((nested || i < outerEnd) && evaluateConditionalMath(args, null, registry, [], [], true) !== true)
+            return { start: i, end };
+        if (nested) outerEnd = Math.max(outerEnd, end);
+    }
+}
+
+const findInnermostOperator = (expression, registry) => {
+    const conditional = (expression.includes("?") || expression.includes("&&") || expression.includes("||"))
+        ? conditionalMath(expression) : undefined;
+    if (conditional) return conditional;
+    const parens = [];
     let stack = [];
     let inSQ = false, inDQ = false;
 
@@ -412,12 +863,12 @@ const findInnermostOperator = (expression) => {
         } else if (char === ')') {
             if (stack.length > 0) {
                 const start = stack.pop();
-                parens.push({ start: start, end: i, depth: stack.length });
+                (parens[stack.length] ??= []).push({ start, end: i });
             }
         }
     }
 
-    parens.sort((a, b) => b.depth - a.depth || b.start - a.start);
+
 
     function stripParentheses(str) {
         let result = str.trim();
@@ -436,33 +887,37 @@ const findInnermostOperator = (expression) => {
         return result;
     }
 
-    for (const p of parens) {
-        const insideParens = expression.substring(p.start + 1, p.end).trim();
-        const leftPart = expression.substring(0, p.start);
+    for (let depth = parens.length - 1; depth >= 0; depth--) {
+        const group = parens[depth];
+        if (!group) continue;
+        for (let j = group.length - 1; j >= 0; j--) {
+            const p = group[j];
+            const leftPart = expression.substring(0, p.start);
 
-        const match = leftPart.match(/(?:^|[^\w\$])(\$[\w\-]*|ObjectId\b)\s*$/);
+            const match = leftPart.match(/(?:^|[^\w\$])(\$[\w\-]*|ObjectId\b)\s*$/);
 
-        if (match) {
-            let opName = match[1] === 'ObjectId' ? 'ObjectId()' : match[1];
-            if (customOperators.has(opName) || /^\$[\w\-]*$/.test(opName)) {
-                const spacesMatch = leftPart.match(/\s*$/);
-                const spacesAtEnd = spacesMatch ? spacesMatch[0].length : 0;
-                const fullMatchStart = match.index + match[0].length - match[1].length - spacesAtEnd;
+            if (match) {
+                let opName = match[1] === 'ObjectId' ? 'ObjectId()' : match[1];
+                if (customOperators.has(opName) || /^\$[\w\-]*$/.test(opName)) {
+                    const fullMatchStart = match.index + match[0].indexOf(match[1]);
+                    const fullMatch = expression.substring(fullMatchStart, p.end + 1);
 
-                return {
-                    operator: opName,
-                    start: fullMatchStart,
-                    args: insideParens,
-                    fullMatch: expression.substring(fullMatchStart, p.end + 1),
-                    rawContent: expression.substring(fullMatchStart, p.end + 1)
-                };
+                    return {
+                        operator: opName,
+                        start: fullMatchStart,
+                        args: expression.substring(p.start + 1, p.end).trim(),
+                        fullMatch,
+                        rawContent: fullMatch
+                    };
+                }
             }
         }
+
     }
 
     const bareRegex = /(?:^|[^\w\$])(\$[\w\-]+|ObjectId\b)/g;
     let bareMatch;
-    let bareCandidates = [];
+    let bareCandidate;
 
     const unquotedExpression = expression.replace(
         /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g,
@@ -471,29 +926,66 @@ const findInnermostOperator = (expression) => {
     while ((bareMatch = bareRegex.exec(unquotedExpression)) !== null) {
         let possibleOp = bareMatch[1];
         let opName = possibleOp === 'ObjectId' ? 'ObjectId()' : possibleOp;
-        let remainder = expression.substring(bareMatch.index + bareMatch[0].length);
+        const rootEnd = bareMatch.index + bareMatch[0].length;
+        const scoped = possibleOp.startsWith("$") && !customOperators.has(opName) &&
+            (registry.has(possibleOp) || registry.has(possibleOp.slice(1)));
+        if (scoped) {
+            const path = expression.slice(rootEnd).match(/^(?:\.[\w$-]+|\[\d+\])*/)[0];
+            possibleOp += path;
+            bareRegex.lastIndex = rootEnd + path.length;
+        }
+        let remainder = expression.substring(bareRegex.lastIndex);
         if (!/^\s*\(/.test(remainder)) {
-            if (customOperators.has(opName) || /^\$[\w\-]+$/.test(opName)) {
-                bareCandidates.push({
+            if (scoped || customOperators.has(opName) || /^\$[\w\-]+$/.test(opName)) {
+                bareCandidate = {
                     operator: opName,
+                    scoped,
                     args: undefined,
                     rawContent: possibleOp,
                     fullMatch: possibleOp,
-                    start: bareMatch.index + (bareMatch[0].length - possibleOp.length)
-                });
+                    start: rootEnd - bareMatch[1].length
+                };
             }
         }
     }
 
-    if (bareCandidates.length > 0) {
-        bareCandidates.sort((a, b) => b.start - a.start);
-        return bareCandidates[0];
-    }
+    if (bareCandidate) return bareCandidate;
 
     return { operator: null, args: stripParentheses(expression), rawContent: expression.trim() };
 };
 
+function splitArguments(args) {
+    const parsedArgs = [];
+    let start = 0;
+    let inSQ = false, inDQ = false;
+    let depth = 0;
+
+    for (let i = 0; i < args.length; i++) {
+        const char = args[i];
+        if (char === '\\') {
+            if (i + 1 < args.length) i++;
+            continue;
+        }
+        if (char === "'" && !inDQ) inSQ = !inSQ;
+        if (char === '"' && !inSQ) inDQ = !inDQ;
+
+        if (!inSQ && !inDQ) {
+            if (char === '(' || char === '[' || char === '{') depth++;
+            else if (char === ')' || char === ']' || char === '}') depth--;
+        }
+
+        if (char === ',' && !inSQ && !inDQ && depth === 0) {
+            parsedArgs.push(args.slice(start, i).trim());
+            start = i + 1;
+        }
+    }
+    const tail = args.slice(start).trim();
+    if (tail !== "") parsedArgs.push(tail);
+    return parsedArgs;
+}
+
 function processValues(elements, operator, args, parent, objectRegistry) {
+    let parsedArgs;
     let customOp = customOperators.get(operator);
     let results = [];
     let hasValidProperty = customOp ? true : false;
@@ -525,34 +1017,7 @@ function processValues(elements, operator, args, parent, objectRegistry) {
             if (args === "") {
                 preparedArgs = [""];
             } else {
-                let parsedArgs = [];
-                let currentArg = '';
-                let inSQ = false, inDQ = false;
-                let depth = 0;
-
-                for (let i = 0; i < args.length; i++) {
-                    const char = args[i];
-                    if (char === '\\') {
-                        currentArg += char;
-                        if (i + 1 < args.length) currentArg += args[++i];
-                        continue;
-                    }
-                    if (char === "'" && !inDQ) inSQ = !inSQ;
-                    if (char === '"' && !inSQ) inDQ = !inDQ;
-
-                    if (!inSQ && !inDQ) {
-                        if (char === '(' || char === '[' || char === '{') depth++;
-                        else if (char === ')' || char === ']' || char === '}') depth--;
-                    }
-
-                    if (char === ',' && !inSQ && !inDQ && depth === 0) {
-                        parsedArgs.push(currentArg.trim());
-                        currentArg = '';
-                    } else {
-                        currentArg += char;
-                    }
-                }
-                if (currentArg.trim() !== "") parsedArgs.push(currentArg.trim());
+                parsedArgs ??= splitArguments(args);
 
                 preparedArgs = parsedArgs.map(arg => {
                     if (/^__OBJ_\d+__$/.test(arg) && objectRegistry && objectRegistry.has(arg)) {
@@ -617,23 +1082,8 @@ function processValues(elements, operator, args, parent, objectRegistry) {
         if (typeof rawValue === "function") {
             try {
                 let execCtx = { element: el, registry: objectRegistry };
-                if (isConstructor(rawValue, propName)) {
-                    if (Array.isArray(resolvedArgs)) {
-                        rawValue = new rawValue(...resolvedArgs);
-                    } else if (resolvedArgs !== undefined) {
-                        rawValue = new rawValue(resolvedArgs);
-                    } else {
-                        rawValue = new rawValue();
-                    }
-                } else {
-                    if (Array.isArray(resolvedArgs)) {
-                        rawValue = rawValue.apply(execCtx, resolvedArgs);
-                    } else if (resolvedArgs !== undefined) {
-                        rawValue = rawValue.call(execCtx, resolvedArgs);
-                    } else {
-                        rawValue = rawValue.call(execCtx);
-                    }
-                }
+                const callArgs = resolvedArgs === undefined ? [] : argumentList(resolvedArgs);
+                rawValue = invoke(rawValue, execCtx, callArgs, isConstructor(rawValue, propName));
             } catch (err) {
                 console.warn(`Operator Engine: Failed to execute method or operator "${operator}"`, err);
                 continue;
@@ -661,8 +1111,7 @@ function processValues(elements, operator, args, parent, objectRegistry) {
 
 export function unpackTokens(val, registry) {
     if (typeof val === "string") {
-        const exactMatch = val.match(/^__OBJ_(\d+)__$/);
-        if (exactMatch && registry.has(val)) {
+        if (val.startsWith("__OBJ_") && registry.has(val) && /^__OBJ_\d+__$/.test(val)) {
             return registry.get(val);
         }
         if (val.includes("__OBJ_")) {
@@ -683,7 +1132,7 @@ export function unpackTokens(val, registry) {
     return val;
 }
 
-function resolveOperator(element, operator, args, parent, params, objectRegistry) {
+function resolveOperator(element, operator, args, parent, params, objectRegistry, exclude) {
     if (params.some((p) => p instanceof Promise)) return "";
     // Query operators receive selector syntax (for example "$closest form input").
     // Let queryElements interpret its traversal tokens instead of treating
@@ -695,25 +1144,22 @@ function resolveOperator(element, operator, args, parent, params, objectRegistry
         typeof args === "string" &&
         args.includes("$")
     ) {
-        args = processOperators(element, args, [], operator, params, objectRegistry);
+        args = processOperators(element, args, exclude, operator, params, objectRegistry);
     }
 
     // Environment roots and `$()` do not require a DOM receiver.
     let targetElements = element ? [element]
-        : operator === "$" || globalOperatorNames.has(operator) ? [{}] : [];
+        : operator === "$" || operator === "$param" || globalOperatorNames.has(operator) ? [{}] : [];
     if (args && typeof args === "string") {
-        const objMatch = args.match(/^__OBJ_(\d+)__$/);
-        if (objMatch && objectRegistry.has(args)) {
+        if (args.startsWith("__OBJ_") && objectRegistry.has(args) && /^__OBJ_\d+__$/.test(args)) {
             let registeredVal = objectRegistry.get(args);
-            let isList = Array.isArray(registeredVal) || (typeof NodeList !== "undefined" && registeredVal instanceof NodeList) || (typeof HTMLCollection !== "undefined" && registeredVal instanceof HTMLCollection);
-            targetElements = isList ? Array.from(registeredVal) : [registeredVal];
+            targetElements = isList(registeredVal) ? Array.from(registeredVal) : [registeredVal];
         } else if (!customOperators.has(operator) && (operator === "$query")) {
             let qResults = queryElements({ element, selector: args });
             if (!qResults) {
                 targetElements = [];
             } else {
-                let isList = Array.isArray(qResults) || (typeof NodeList !== "undefined" && qResults instanceof NodeList) || (typeof HTMLCollection !== "undefined" && qResults instanceof HTMLCollection);
-                targetElements = isList ? Array.from(qResults) : [qResults];
+                targetElements = isList(qResults) ? Array.from(qResults) : [qResults];
             }
             if (!targetElements.length) return undefined;
         }
@@ -723,18 +1169,50 @@ function resolveOperator(element, operator, args, parent, params, objectRegistry
     return value;
 }
 
+// A conservative lexical plan for independent references in plain text.
+// Keep the general matcher for calls, quoting, escapes and special tokens.
+function plainReferencePlan(value, registry) {
+    if (/[()'"`\\]|ObjectId|__OBJ_|__UNRESOLVED_|\$\$/.test(value)) return;
+    const pattern = /(?:^|[^\w$])(\$[\w-]+)((?:\.[\w$-]+|\[\d+\])*)/g;
+    const matches = [];
+    let match, end = 0;
+    while ((match = pattern.exec(value))) {
+        const root = match[1];
+        const start = match.index + match[0].length - root.length - match[2].length;
+        if (value.slice(end, start).includes("$") || customOperators.has(root) ||
+            (!registry.has(root) && !registry.has(root.slice(1)))) return;
+        const fullMatch = root + match[2];
+        matches.push({ operator: root, scoped: true, start, fullMatch });
+        end = pattern.lastIndex;
+    }
+    if (value.slice(end).includes("$") || matches.length < 2) return;
+    return matches;
+}
+
 export function processOperators(element, value, exclude = [], parent, params = [], objectRegistry = new Map()) {
     if (typeof value !== "string" || (!value.includes("$") && !value.includes("ObjectId()") && !value.includes("`"))) return value;
-    let processedValue = value, hasPromise = false, unresolvedTokens = new Map();
+    // Only nested expressions need this extra preflight; direct math validates itself.
+    if (/\$\s*\(/.test(value) && /\$[\s\S]*\$|\$[\s\S]*`|ObjectId\(/.test(value)) {
+        const invalid = invalidNestedMath(value, objectRegistry);
+        if (invalid) return "";
+    }
+    let processedValue = value, hasPromise = false, unresolvedTokens;
+    const firstDollar = value.indexOf("$");
+    let plan = firstDollar !== -1 && value.indexOf("$", firstDollar + 1) !== -1
+        ? plainReferencePlan(value, objectRegistry) : undefined;
 
     while (typeof processedValue === "string" && (processedValue.includes("$") || processedValue.includes("ObjectId()") || processedValue.includes("`"))) {
-        const { operator, args, rawContent, fullMatch, stringLiteral, layers, start } = findInnermostOperator(processedValue);
+        const next = plan?.[plan.length - 1];
+        if (next && (customOperators.has(next.operator) ||
+            (!objectRegistry.has(next.operator) && !objectRegistry.has(next.operator.slice(1))))) plan = undefined;
+        const { operator, args, rawContent, fullMatch, stringLiteral, layers, start, scoped, lazyMath } = plan ? (plan.pop() || {}) : findInnermostOperator(processedValue, objectRegistry);
         if ((!operator && !stringLiteral) || (operator === "$param" && !args)) break;
 
         const textToReplace = fullMatch || rawContent;
         const replaceMatch = replacement =>
             processedValue.slice(0, start) + replacement + processedValue.slice(start + textToReplace.length);
         if (exclude.includes(operator)) {
+            unresolvedTokens ??= new Map();
             const token = `__UNRESOLVED_${unresolvedTokens.size}__`;
             unresolvedTokens.set(token, textToReplace);
             processedValue = replaceMatch(token);
@@ -742,28 +1220,30 @@ export function processOperators(element, value, exclude = [], parent, params = 
         }
 
         let resolvedValue;
-        if (stringLiteral && layers > 1) {
+        let foundReference = false;
+        if (lazyMath) {
+            resolvedValue = evaluateConditionalMath(args, element, objectRegistry, exclude, params);
+        } else if (scoped) {
+            const reference = resolveReference(textToReplace, objectRegistry);
+            foundReference = reference.found;
+            resolvedValue = reference.value;
+        } else if (stringLiteral && layers > 1) {
             const delimiter = "`".repeat(layers - 1);
             resolvedValue = delimiter + args + delimiter;
         } else if (stringLiteral) {
-            const result = evaluateSyncRef
-                ? evaluateSyncRef({
-                    executeAST: args,
-                    node: element,
-                    registry: objectRegistry,
-                    sandbox: Object.assign(
-                        Object.create(isBrowser ? browserGlobalsScope : sharedGlobalsScope),
-                        { element }
-                    )
-                })
-                : processOperators(element, args, exclude, null, params, objectRegistry);
+            const scope = Object.assign(
+                Object.create(isBrowser ? browserGlobalsScope : sharedGlobalsScope),
+                { element }
+            );
+            const result = getValue(args, { node: element, registry: objectRegistry, sandbox: scope });
             resolvedValue = result instanceof Promise ? result.then(String) : String(result);
         } else {
-            resolvedValue = resolveOperator(element, operator, args, parent, params, objectRegistry);
+            resolvedValue = resolveOperator(element, operator, args, parent, params, objectRegistry, exclude);
         }
-        if (resolvedValue === undefined) {
+        if (resolvedValue === undefined && !foundReference) {
             if (operator === "$undefined" && processedValue.trim() === operator)
                 return undefined;
+            unresolvedTokens ??= new Map();
             const token = `__UNRESOLVED_${unresolvedTokens.size}__`;
             unresolvedTokens.set(token, textToReplace);
             processedValue = replaceMatch(token);
@@ -781,6 +1261,7 @@ export function processOperators(element, value, exclude = [], parent, params = 
         }
         if (params.some((p) => p instanceof Promise)) { hasPromise = true; break; }
 
+        if (foundReference && processedValue === textToReplace) return resolvedValue;
         let replacement = "";
         if (operator === "$param") params.push(resolvedValue);
         else if (resolvedValue !== null && (typeof resolvedValue === "object" || typeof resolvedValue === "function" || typeof resolvedValue === "string")) {
@@ -794,9 +1275,11 @@ export function processOperators(element, value, exclude = [], parent, params = 
     }
 
     if (typeof processedValue === "string") {
-        let keys = Array.from(unresolvedTokens.keys()).reverse();
-        for (const token of keys) {
-            processedValue = processedValue.replaceAll(token, unresolvedTokens.get(token));
+        if (unresolvedTokens) {
+            const keys = Array.from(unresolvedTokens.keys()).reverse();
+            for (const token of keys) {
+                processedValue = processedValue.replaceAll(token, unresolvedTokens.get(token));
+            }
         }
         if (!hasPromise && !parent) processedValue = unpackTokens(processedValue, objectRegistry);
     }
@@ -807,6 +1290,12 @@ export function processOperators(element, value, exclude = [], parent, params = 
 
 export async function processOperatorsAsync(element, value, exclude = [], parent, params = [], objectRegistry = new Map()) {
     let result = processOperators(element, value, exclude, parent, params, objectRegistry);
+    const pending = result?.params === params ? params.filter(p => p instanceof Promise) : [];
+    try { return await resumeOperators(element, result, exclude, parent, objectRegistry); }
+    finally { for (const promise of pending) { const index = params.indexOf(promise); if (index !== -1) params.splice(index, 1); } }
+}
+
+async function resumeOperators(element, result, exclude, parent, objectRegistry, collected) {
     while (result && typeof result === "object" && result.params) {
         const resolvedParams = await Promise.all(result.params);
         objectRegistry = result.objectRegistry || objectRegistry;
@@ -815,7 +1304,86 @@ export async function processOperatorsAsync(element, value, exclude = [], parent
             objectRegistry.set(token, resolvedParams[Number(index)]);
             return token;
         });
-        result = processOperators(element, resumedValue, exclude, parent, [], objectRegistry);
+        const nextParams = [];
+        result = processOperators(element, resumedValue, exclude, parent, nextParams, objectRegistry);
+        if (collected && !(result && typeof result === "object" && result.params)) collected.push(...nextParams);
     }
     return parent ? result : unpackTokens(result, objectRegistry);
+}
+
+// Shared AST reference lookup. Operation keys may resolve registered operators
+// and missing assignment destinations; plain references do not.
+export function resolveReference(expression, registry, sandbox, operation = false) {
+    if (typeof expression !== "string" || (operation ? !expression.startsWith("$") : !/^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(expression))) {
+        return { found: false, value: undefined };
+    }
+    const path = (expression.includes("[") ? expression.replace(/\[(\d+)\]/g, ".$1") : expression).split(".");
+    const root = path.shift();
+    const bare = root.slice(1);
+    let value;
+    if (registry?.has(root)) value = registry.get(root);
+    else if (registry?.has(bare)) value = registry.get(bare);
+    else if (sandbox && root in Object(sandbox)) value = sandbox[root];
+    else if (sandbox && bare in Object(sandbox)) value = sandbox[bare];
+    else if (operation && customOperators.has(root)) value = customOperators.get(root);
+    else if (operation && customOperators.has(bare)) value = customOperators.get(bare);
+    else return { found: false, value: undefined };
+    const assignmentScope = operation && path.length && value !== null &&
+        (typeof value === "object" || typeof value === "function") ? { [root]: value } : undefined;
+    const resolved = readPath(value, path);
+    if (operation && resolved.owner && typeof resolved.value === "function") {
+        resolved.value = resolved.value.bind(resolved.owner);
+    }
+    return { ...resolved, assignmentScope };
+}
+
+export function getValue(expression, { node, registry = new Map(), sandbox, async = false } = {}) {
+    if (typeof expression !== "string") return expression;
+    const scoped = resolveReference(expression, registry, sandbox);
+    if (scoped.found) {
+        // Literal global operators are values in a leaf expression, not function references.
+        if (["$true", "$false", "$null", "$undefined"].includes(expression) &&
+            scoped.value === customOperators.get(expression)) return invoke(scoped.value, { element: node, registry }, []);
+        return scoped.value;
+    }
+    // Direct callers may supply a sandbox without constructing a registry.
+    if (sandbox && !(sandbox instanceof Map) && registry.size === 0) {
+        for (const key of Object.keys(sandbox)) {
+            if (!registry.has(key) && !registry.has(key.startsWith("$") ? key.slice(1) : "$" + key)) {
+                registry.set(key, sandbox[key]);
+            }
+        }
+    }
+    if (async) return processOperatorsAsync(node || null, expression, [], null, [], registry)
+        .then(value => unpackTokens(value, registry));
+    return unpackTokens(processOperators(node || null, expression, [], null, [], registry), registry);
+}
+
+function isClassLike(func) {
+    if (typeof func !== "function") return false;
+
+    const source = Function.prototype.toString.call(func);
+    if (/^class\s|^class{/.test(source)) return true;
+
+    return !!func.prototype && Object.getOwnPropertyNames(func.prototype)
+        .some(member => member !== "constructor");
+}
+
+
+export function invokeStructured(key, { value, assignmentScope }, parameter, { node, registry, async = false }) {
+    if (assignmentScope && typeof value !== "function") {
+        dotNotationToObject({ [key]: parameter }, assignmentScope);
+        return parameter;
+    }
+    if (typeof value !== "function") return value;
+    const args = argumentList(parameter);
+    if (isClassLike(value)) return invoke(value, undefined, args, true);
+    const fallback = error => {
+        if (error instanceof TypeError && /cannot be invoked without 'new'|class constructor/i.test(error.message)) return invoke(value, undefined, args, true);
+        throw error;
+    };
+    try {
+        const result = invoke(value, { element: node, registry }, args);
+        return async ? Promise.resolve(result).catch(fallback) : result;
+    } catch (error) { return fallback(error); }
 }

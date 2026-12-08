@@ -1,0 +1,43 @@
+{"mode":"processOperators","expr":"$(true ? $add(1,2) : 0)","exclude":["$add"],"actual":3,"calls":0,"expectedCalls":0,"pass":null}
+safeParse error: Expected ':' (Expr: "true ? __LAZY_0__() : 0") SyntaxError: Expected ':'
+    at parseTernary (file:///tmp/e21/src/modules/evaluate/operators.js:423:35)
+    at parseTernary.next (<anonymous>)
+    at parseAssignment (file:///tmp/e21/src/modules/evaluate/operators.js:406:30)
+    at parseAssignment.next (<anonymous>)
+    at parse (file:///tmp/e21/src/modules/evaluate/operators.js:402:24)
+    at parse.next (<anonymous>)
+    at advance (file:///tmp/e21/src/modules/evaluate/operators.js:623:70)
+    at safeParseDeferred (file:///tmp/e21/src/modules/evaluate/operators.js:632:12)
+    at evaluateConditionalMath (file:///tmp/e21/src/modules/evaluate/operators.js:761:12)
+    at processOperators (file:///tmp/e21/src/modules/evaluate/operators.js:1166:29)
+{"mode":"processOperators","expr":"$(true ? $object.bump() : 0)","exclude":[],"actual":"","calls":0,"expected":7,"expectedCalls":1,"pass":false}
+{"mode":"processOperators","expr":"$(false ? $object.bump() : 0)","exclude":[],"actual":0,"calls":0,"expected":0,"expectedCalls":0,"pass":true}
+{"mode":"processOperators","expr":"$(false && $(object.bump()))","exclude":[],"actual":false,"calls":0,"expected":false,"expectedCalls":0,"pass":true}
+{"mode":"processOperators","expr":"$(true ? $(object.bump()) : 0) $(object.bump())","exclude":[],"actual":"7 7","calls":2,"expected":"7 7","expectedCalls":2,"pass":true}
+{"mode":"processOperators","expr":"$(true ? 'a,b' : $(object.bump()))","exclude":[],"actual":"a,b","calls":0,"expected":"a,b","expectedCalls":0,"pass":true}
+{"mode":"processOperators","expr":"$add(1,2)","exclude":["$add"],"actual":"$add(1,2)","calls":0,"expected":"$add(1,2)","expectedCalls":0,"pass":true}
+{"mode":"processOperatorsAsync","expr":"$(true ? $add(1,2) : 0)","exclude":["$add"],"actual":3,"calls":0,"expectedCalls":0,"pass":null}
+safeParse error: Expected ':' (Expr: "true ? __LAZY_0__() : 0") SyntaxError: Expected ':'
+    at parseTernary (file:///tmp/e21/src/modules/evaluate/operators.js:423:35)
+    at parseTernary.next (<anonymous>)
+    at parseAssignment (file:///tmp/e21/src/modules/evaluate/operators.js:406:30)
+    at parseAssignment.next (<anonymous>)
+    at parse (file:///tmp/e21/src/modules/evaluate/operators.js:402:24)
+    at parse.next (<anonymous>)
+    at advance (file:///tmp/e21/src/modules/evaluate/operators.js:623:70)
+    at safeParseDeferred (file:///tmp/e21/src/modules/evaluate/operators.js:632:12)
+    at evaluateConditionalMath (file:///tmp/e21/src/modules/evaluate/operators.js:761:12)
+    at processOperators (file:///tmp/e21/src/modules/evaluate/operators.js:1166:29)
+{"mode":"processOperatorsAsync","expr":"$(true ? $object.bump() : 0)","exclude":[],"actual":"","calls":0,"expected":7,"expectedCalls":1,"pass":false}
+{"mode":"processOperatorsAsync","expr":"$(false ? $object.bump() : 0)","exclude":[],"actual":0,"calls":0,"expected":0,"expectedCalls":0,"pass":true}
+{"mode":"processOperatorsAsync","expr":"$(false && $(object.bump()))","exclude":[],"actual":false,"calls":0,"expected":false,"expectedCalls":0,"pass":true}
+{"mode":"processOperatorsAsync","expr":"$(true ? $(object.bump()) : 0) $(object.bump())","exclude":[],"actual":"7 7","calls":2,"expected":"7 7","expectedCalls":2,"pass":true}
+{"mode":"processOperatorsAsync","expr":"$(true ? 'a,b' : $(object.bump()))","exclude":[],"actual":"a,b","calls":0,"expected":"a,b","expectedCalls":0,"pass":true}
+{"mode":"processOperatorsAsync","expr":"$add(1,2)","exclude":["$add"],"actual":"$add(1,2)","calls":0,"expected":"$add(1,2)","expectedCalls":0,"pass":true}
+{"expr":"1 @ 2","result":"1"}
+{"expr":"1 2","result":"1"}
+{"expr":"1 +","result":"NaN"}
+{"expr":"(1 + 2","result":"3"}
+{"expr":"true ? 1 : 0","result":"1"}
+{"mode":"evaluateSync","siblingOrder":["a","b"],"result":"1 2"}
+{"mode":"evaluateAsync","siblingOrder":["a","b"],"result":"1 2"}

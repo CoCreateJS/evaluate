@@ -1,0 +1,6 @@
+mixed scalar evaluateSync 18.83 15.51
+mixed scalar evaluateAsync 20.20 19.83
+mixed array evaluateSync 26.46 23.70
+mixed array evaluateAsync 30.64 28.67
+mixed nested evaluateSync 28.05 27.30
+mixed nested evaluateAsync 31.44 32.35

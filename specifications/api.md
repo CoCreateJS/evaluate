@@ -1,38 +1,67 @@
 # API
 
-## Evaluators
+## Public package exports
 
-The default export is the asynchronous evaluator selected for the current environment.
+Import from `@cocreate/evaluate`. The package root selects the server entry for Node and Deno conditions, the client entry for the browser condition, and the server entry by default. Deno compatibility has not been independently verified.
 
-`evaluateSync(options)` evaluates `options.executeAST` and returns its result.
-`evaluateAsync(options)` evaluates the same format and awaits supported asynchronous
-operations. `evaluateAST(options)` is an alias for asynchronous evaluation.
-
-Options may include:
-
-| Option | Description |
+| Export | Contract |
 | --- | --- |
-| `executeAST` | AST value or structure to evaluate. |
-| `payload` | Request envelope used to resolve `execute` and the derived `data` root. |
-| `node` | Optional host node used by node-aware operations. |
-| `sandbox` | Additional named roots available during this evaluation. |
+| Default export | Asynchronous evaluator; Node entry also exposes `.init`. |
+| `evaluateSync(options = {})` | Synchronous structured or string evaluation. Not an await boundary. |
+| `evaluateAsync(options = {})` | Asynchronous evaluation, awaiting supported operations. |
+| `evaluateAST({ node, executeAST, payload, sandbox, scope })` | Async convenience wrapper. |
+| `registerASTGlobals(globals)` | Register named roots in the shared evaluator scope. |
+| `resolveExecution(payload)` | Return `payload?.execute`. |
+| `isomorphicSandbox` | Shared globals scope. |
+| `init(server)` | Server entry only: register trusted `$server` and return the async evaluator. |
+| `customOperators` | Mutable Map of registered string operators. |
+| `processOperators` / `processOperatorsAsync` | Lower-level string operator helpers. |
 
-Both evaluators also support global roots registered for the selected package
-entry. `registerASTGlobals(globals)` adds roots to the active evaluator scope.
-The Node entry exports `init(server)` to bind the trusted server context and
-its service roots for subsequent evaluations. Callers pass the request envelope
-as `payload`. Evaluate resolves the operation as
-`payload.execute`, and derives data as
-`payload[operation.split(".")[1]]` when that property exists, with `payload.data`
-as a compatibility fallback when it does not.
-`resolveExecution(payload)` exposes the same operation lookup to integrations.
-The operator helpers `processOperators`, `processOperatorsAsync`, and the
-`customOperators` registry are exported for integrations that need to resolve
-operator expressions directly.
+## Evaluation options
 
-## Environment selection
+| Option | Meaning |
+| --- | --- |
+| `executeAST` | String, native value, array or structured operation to evaluate. |
+| `payload` | Request envelope, used to derive reserved roots and server context. |
+| `sandbox` | Additional named bindings, supplied as an object or Map. |
+| `scope` | Evaluation-local named bindings, supplied as an object or Map. These can shadow payload-derived roots. |
+| `node` | Optional host node for node-aware operations; also internal fallback when executeAST is undefined. |
 
-The package root selects the Node entry in Node.js and the browser entry in
-browser-aware bundlers. Both entries expose the same evaluator API and shared
-syntax. Browser globals are registered by the client entry; Node built-ins and
-CoCreate KMS server helpers are registered by the server entry.
+The current data lookup is `payload[execute.split('.')[0]] || payload.data` when `execute` is a string; otherwise it falls back to `payload.data`. This is a truthiness fallback, not a nullish or own-property lookup. The evaluator does not select a different path segment based on the method name.
+
+Roots are added from sandbox, payload and derived data, then evaluation-local `scope` roots. Scope roots can shadow payload-derived names for a single evaluation. Registered base roots and initialized server roots retain precedence. Reserved `payload`, `data`, `execute` and their dollar-prefixed aliases are set explicitly, including when undefined. Supply authorization data through `payload`, not a competing sandbox binding. Referenced objects may be mutated; evaluation is not a deep copy or transaction.
+
+Use `scope` to evaluate a current record while keeping its containing request envelope available through `$payload`:
+
+```js
+const payload = {
+    execute: "db.object.read",
+    object: [{ name: "Ada" }, { name: "Grace" }]
+};
+
+evaluateSync({
+    executeAST: "$object.name",
+    payload,
+    scope: { object: payload.object[0] }
+}); // "Ada"
+// `$payload.object` still refers to both records.
+```
+
+```js
+const payload = { data: { authorize: false } };
+evaluateSync({ payload, executeAST: { "$data.authorize": true } });
+// payload.data.authorize === true
+```
+
+## Operator helpers
+
+```js
+processOperators(element, value, exclude = [], parent, params = [], objectRegistry = new Map())
+processOperatorsAsync(element, value, exclude = [], parent, params = [], objectRegistry = new Map())
+```
+
+`element` is the optional host, `value` is the input, `exclude` lists operator names to skip, `parent` controls nested processing/unpacking, `params` is a mutable parameter collection, and `objectRegistry` carries named bindings and internal native-value tokens. Prefer a fresh registry per independent execution. The synchronous helper can return a pending descriptor `{ value, params, objectRegistry }` when encountering promises; the asynchronous helper resumes supported pending operations. `$param` collects arguments rather than acting as an ordinary interpolated value. Complex parent propagation and multi-stage asynchronous parameter collection are not fully verified.
+
+## Results and failures
+
+Standalone references may return native values, including objects, functions, null and undefined. Interpolation produces text. Unknown operators may remain unresolved. Malformed math returns null at the internal parser boundary and can become an empty string at the operator boundary; it is not guaranteed to throw. Structured errors and explicit `$throw` can propagate. Do not use truthiness of arbitrary returned text as an authorization decision; require an explicit authorized state and handle failures at the caller boundary. Validation does not roll back effects of valid operations.

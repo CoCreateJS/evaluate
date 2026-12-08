@@ -1,0 +1,12 @@
+{"name":"filter","mode":"evaluateSync","ms":51.29437300000001,"failures":0}
+{"name":"filter","mode":"evaluateAsync","ms":69.93450900000005,"failures":0}
+{"name":"transform","mode":"evaluateSync","ms":89.48860500000012,"failures":0}
+{"name":"transform","mode":"evaluateAsync","ms":52.693739999999934,"failures":0}
+{"name":"authorization","mode":"evaluateSync","ms":63.44461900000033,"failures":0}
+{"name":"authorization","mode":"evaluateAsync","ms":68.9665530000002,"failures":0}
+{"name":"workflow","mode":"evaluateSync","ms":74.54253999999992,"failures":0}
+{"name":"workflow","mode":"evaluateAsync","ms":92.56471800000008,"failures":0}
+{"name":"render","mode":"evaluateSync","ms":97.58835000000045,"failures":0}
+{"name":"render","mode":"evaluateAsync","ms":100.76548199999979,"failures":0}
+{"name":"async workflow","mode":"evaluateAsync","ms":50.23308199999974,"failures":0}
+{"memoryBefore":{"rss":116396032,"heapTotal":45801472,"heapUsed":6136240,"external":1861832,"arrayBuffers":10475},"memoryAfter":{"rss":116133888,"heapTotal":43704320,"heapUsed":6101296,"external":1861872,"arrayBuffers":10475}}

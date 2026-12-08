@@ -1,0 +1,12 @@
+{"mode":"evaluateSync","expression":"$(true || false && false)","expected":true,"actual":true,"calls":0,"pass":true}
+{"mode":"evaluateSync","expression":"$(false && object.bump())","expected":false,"actual":false,"calls":0,"pass":true}
+{"mode":"evaluateSync","expression":"$(true || object.bump())","expected":true,"actual":true,"calls":0,"pass":true}
+{"mode":"evaluateSync","expression":"$(true ? 1 : object.bump())","expected":1,"actual":1,"calls":0,"pass":true}
+evaluateSync: 1000 concurrent callbacks passed
+{"mode":"evaluateSync","conditionalAssignment":true,"data":{"authorize":true},"pass":true}
+{"mode":"evaluateAsync","expression":"$(true || false && false)","expected":true,"actual":true,"calls":0,"pass":true}
+{"mode":"evaluateAsync","expression":"$(false && object.bump())","expected":false,"actual":false,"calls":0,"pass":true}
+{"mode":"evaluateAsync","expression":"$(true || object.bump())","expected":true,"actual":true,"calls":0,"pass":true}
+{"mode":"evaluateAsync","expression":"$(true ? 1 : object.bump())","expected":1,"actual":1,"calls":0,"pass":true}
+evaluateAsync: 1000 concurrent callbacks passed
+{"mode":"evaluateAsync","conditionalAssignment":true,"data":{"authorize":true},"pass":true}

@@ -1,0 +1,2 @@
+# V10 structured Evaluate
+Only index.js changed in source. Primitive array entries bypass recursive dispatch; undefined deliberately excluded because existing dispatch falls back to node. Strings, objects, functions, sparse array handling and Promise.all scheduling remain on existing paths. No changes to OperatorJS. Benchmarks are separate process runs and include context creation; differences in unrelated workloads indicate noise. Browser and integration tests not performed. KMS dependency unavailable.

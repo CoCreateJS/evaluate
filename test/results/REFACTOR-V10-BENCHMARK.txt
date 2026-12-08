@@ -1,0 +1,11 @@
+V9 / V10 median ms, 3000 evaluations, seven rounds, Node 22.16.0
+literalArray sync 22.07	literalArray sync 15.82
+literalArray async 52.62	literalArray async 42.13
+mixedArray sync 29.89	mixedArray sync 29.74
+mixedArray async 40.41	mixedArray async 35.69
+document sync 24.42	document sync 18.43
+document async 24.16	document async 21.19
+assignment sync 33.58	assignment sync 28.95
+assignment async 38.68	assignment async 33.62
+nestedArray sync 14.84	nestedArray sync 12.91
+nestedArray async 23.51	nestedArray async 19.30

@@ -1,9 +1,6 @@
 # CoCreate Evaluate
 
-`@cocreate/evaluate` evaluates CoCreate's declarative abstract syntax tree format in
-browser and Node.js environments. An AST is data: its nodes describe values,
-operations, control flow, and calls to explicitly available functions. The
-package evaluates that structure without parsing or executing JavaScript source.
+`@cocreate/evaluate` is a declarative execution language for browser and Node.js applications. It supports two complementary representations: OperatorJS strings for references, calculations, calls and interpolation, and structured Evaluate (AST) for composition, assignments, control flow and workflows. Both can be combined in the same evaluation and share reference resolution and invocation mechanisms. The language interprets its own expression grammar and structured data; it is not a general JavaScript source interpreter or a security sandbox.
 
 ```js
 import { evaluateAsync } from '@cocreate/evaluate';
@@ -30,6 +27,11 @@ await evaluateAsync({
 });
 ```
 
+Use `scope` for values local to one evaluation. Local scope roots can shadow
+payload-derived roots while `$payload` continues to reference the original
+envelope. Registered globals, trusted server roots and reserved `$payload`,
+`$data` and `$execute` roots keep their precedence.
+
 ## Package entry points
 
 Node.js selects the server entry, and browser bundlers select the client entry
@@ -55,8 +57,7 @@ const result = await server.evaluate({ executeAST, payload });
 ```
 
 The operation is `payload.execute`. Its data root is
-`payload[operation.split(".")[1]]` when that property exists, with `payload.data`
-as a compatibility fallback when it does not.
+`payload[operation.split(".")[0]] || payload.data`.
 
 ## Evaluator API
 
@@ -66,33 +67,46 @@ as a compatibility fallback when it does not.
 | `init(server)` (Node.js) | Bind the trusted server context as the default `$server` root. |
 | `evaluateSync(options)` | Evaluate an AST synchronously. |
 | `evaluateAsync(options)` | Evaluate an AST and await asynchronous operations. |
-| `evaluateAST(options)` | Async evaluator alias accepting `node`, `executeAST`, `payload`, and `sandbox`. |
+| `evaluateAST(options)` | Async evaluator alias accepting `node`, `executeAST`, `payload`, `sandbox`, and `scope`. |
 | `resolveExecution(payload)` | Resolve `payload.execute`. |
 | `registerASTGlobals(globals)` | Register additional named roots in the active evaluator scope. |
-| `processOperators(value, ...)` | Resolve CoCreate operator expressions synchronously. |
-| `processOperatorsAsync(value, ...)` | Resolve CoCreate operator expressions asynchronously. |
+| `processOperators(element, value, ...)` | Resolve CoCreate operator expressions synchronously. |
+| `processOperatorsAsync(element, value, ...)` | Resolve CoCreate operator expressions asynchronously. |
 | `customOperators` | Registry used by the operator evaluator. |
 | `isomorphicSandbox` | Shared base scope for browser and server environments. |
 
 Both evaluators accept an options object with `executeAST`, optional `payload`,
-`node`, and `sandbox` fields. Evaluate derives its data root from the payload;
-the sandbox adds extra values and functions without replacing payload or default
-roots. See the [API specification](specifications/api.md)
+`node`, `sandbox`, and `scope` fields. Evaluate derives its data root from the
+payload; `scope` supplies evaluation-local values that may shadow payload-derived
+roots without replacing registered or reserved roots. See the [API specification](specifications/api.md)
 and [architecture](specifications/architecture.md) for details.
 
 ## Syntax and capabilities
 
-CoCreate Evaluate uses JSON-compatible structures and named `$` operations. It
+CoCreate Evaluate accepts strings, native values and JSON-compatible structures with named `$` operations. It
 supports nested values, property access and assignment, conditionals, functions,
 iteration, and control flow such as `$return`, `$break`, and `$continue`. The
 available roots depend on the environment: shared JavaScript and Web APIs are
 available in both, browser roots are registered in a browser, and documented
 Node.js modules are registered by the server entry.
 
-The evaluator does not parse or execute JavaScript source. Calls resolve from
+The evaluator parses its own expression syntax, not arbitrary JavaScript source. Calls resolve from
 registered roots, additional sandbox bindings, or values constructed by the AST.
 Server roots expose process capabilities; they are not a security boundary
 around workflow execution.
+
+### OperatorJS and hybrid expressions
+
+```js
+const object = { firstName: "Frankie", lastName: "Pagan", quantity: 10 };
+const sandbox = { object };
+evaluateSync({ executeAST: "$object.quantity", sandbox }); // 10 (number)
+evaluateSync({ executeAST: "$object.firstName $object.lastName", sandbox }); // "Frankie Pagan"
+evaluateSync({ executeAST: "width: $(object.quantity * 5)px;", sandbox }); // "width: 50px;"
+evaluateSync({ executeAST: { "$object.total": "$(object.quantity * 5)" }, sandbox }); // 50
+```
+
+A standalone resolved reference preserves its native value and object identity. Embedded references interpolate into surrounding text. Ordinary text is not parsed as mathematics; `$()` explicitly selects the expression grammar. Logical AND binds more tightly than OR; supported conditional branches short-circuit, including nested operators. See the [language specification](specifications/evaluate.md) for syntax, validation and limitations.
 
 ### Assign nested AST results
 
@@ -311,3 +325,7 @@ provides capabilities; it does not isolate workflow execution from the host.
 
 For the complete API contract, see the [API specification](specifications/api.md)
 and [architecture](specifications/architecture.md).
+
+## Specifications and development
+
+See the [specification index](specifications/README.md) for the language, API and architecture contracts. Run `npm test` after installing dependencies. Maintainers regenerate the expression parsers with `node scripts/generate-expression-parser.mjs` and verify them with the `--check` flag. The development archive contains the generator and test evidence; these are not included in the published package file list.

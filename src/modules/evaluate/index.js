@@ -1,13 +1,12 @@
-import { dotNotationToObject } from "../helpers/dotNotationToObject.js";
 import { getValueFromObject } from "../helpers/getValueFromObject.js";
 import { queryData } from "../helpers/dataQuery.js";
 import { queryElements } from "../helpers/queryElements.js";
 import { browserGlobalsScope } from "./browserGlobals.js";
 import { sharedGlobalsScope } from "./sharedGlobals.js";
 import {
-    processOperators,
-    processOperatorsAsync,
-    unpackTokens,
+    getValue,
+    resolveReference,
+    invokeStructured,
     setEvaluators,
     customOperators,
     globalOperatorNames
@@ -42,12 +41,13 @@ export function resolveExecution(payload) {
 
 function resolvePayloadData(payload, execute) {
     if (!payload || typeof payload !== "object") return undefined;
-    const dataKey = typeof execute === "string" ? execute.split(".")[1] : undefined;
-    return dataKey && Object.hasOwn(payload, dataKey) ? payload[dataKey] : payload.data;
+    const dataKey = typeof execute === "string" ? execute.split(".")[0] : undefined;
+    return (dataKey && payload[dataKey]) || payload.data;
 }
 
 function normalizeEvaluationOptions(options = {}) {
     const originalSandbox = options.sandbox;
+    const localScope = options.scope;
     const payload = options.payload;
     const execute = resolveExecute(payload);
     const data = resolvePayloadData(payload, execute);
@@ -66,10 +66,20 @@ function normalizeEvaluationOptions(options = {}) {
             if (!(key in baseSandboxScope)) setRoot(key, entry);
         }
     };
+    const addLocalRoots = (value) => {
+        if (!value || typeof value !== "object" || Array.isArray(value)) return;
+        const entries = value instanceof Map ? value.entries() : Object.entries(value);
+        for (const [key, entry] of entries) {
+            if (!(key in baseSandboxScope)) setRoot(key, entry);
+        }
+    };
 
     addRoots(originalSandbox);
     addRoots(payload);
     if (data !== payload) addRoots(data);
+    // Per-evaluation locals shadow payload-derived names without replacing
+    // registered globals, trusted server roots, or the reserved payload roots.
+    addLocalRoots(localScope);
     const serverRoots = createServerEvaluationRoots(payload || {});
     for (const [key, value] of Object.entries(serverRoots)) setRoot(key, value);
 
@@ -262,6 +272,15 @@ export async function evaluateAsync(options = {}) {
     }
 }
 
+const literalArrayItem = value => value === null || typeof value === "number" || typeof value === "boolean" || typeof value === "bigint" || typeof value === "symbol";
+
+// Match the OperatorJS no-op path, including its internal token exception.
+const literalArgument = value => literalArrayItem(value) ||
+    (typeof value === "string" && !value.includes("$") &&
+        !value.includes("ObjectId()") && !value.includes("`") &&
+        !value.includes("__OBJ_"));
+
+
 const conditionalOperators = new Set([
     "$eq",
     "$ne",
@@ -280,91 +299,6 @@ const conditionalOperators = new Set([
     "$type",
     "$mod"
 ]);
-
-function resolveScopedPath(expression, registry, sandbox, bindFunction = false) {
-    if (typeof expression !== "string" || !/^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(expression)) {
-        return { found: false, value: undefined };
-    }
-
-    const path = expression.slice(1).replace(/\[(\d+)\]/g, ".$1").split(".");
-    const root = path.shift();
-    const prefixedRoot = `$${root}`;
-    let value;
-
-    if (registry?.has(prefixedRoot)) {
-        value = registry.get(prefixedRoot);
-    } else if (registry?.has(root)) {
-        value = registry.get(root);
-    } else if (sandbox && (prefixedRoot in sandbox || root in sandbox)) {
-        value = prefixedRoot in sandbox ? sandbox[prefixedRoot] : sandbox[root];
-    } else {
-        return { found: false, value: undefined };
-    }
-
-    let owner = null;
-    for (const property of path) {
-        if (value === null || value === undefined || !(property in Object(value))) {
-            return { found: false, value: undefined };
-        }
-        owner = value;
-        value = value[property];
-    }
-
-    if (bindFunction && owner && typeof value === "function") {
-        value = value.bind(owner);
-    }
-
-    return { found: true, value };
-}
-
-function resolveOperator(expression, registry, sandbox) {
-    if (typeof expression !== "string" || !expression.startsWith("$")) {
-        return { found: false, value: undefined };
-    }
-
-    const [root, ...path] = expression
-        .replace(/\[(\d+)\]/g, ".$1")
-        .split(".");
-    const unprefixedRoot = root.slice(1);
-    let value;
-
-    if (registry?.has(root)) {
-        value = registry.get(root);
-    } else if (registry?.has(unprefixedRoot)) {
-        value = registry.get(unprefixedRoot);
-    } else if (sandbox && root in Object(sandbox)) {
-        value = sandbox[root];
-    } else if (sandbox && unprefixedRoot in Object(sandbox)) {
-        value = sandbox[unprefixedRoot];
-    } else if (customOperators.has(root)) {
-        value = customOperators.get(root);
-    } else if (customOperators.has(unprefixedRoot)) {
-        value = customOperators.get(unprefixedRoot);
-    } else {
-        return { found: false, value: undefined };
-    }
-
-    // Keep the root reference so the shared dot-notation writer can update
-    // sandbox or registry objects, including paths whose parents do not exist.
-    const assignmentScope = path.length && value !== null &&
-        (typeof value === "object" || typeof value === "function")
-        ? { [root]: value }
-        : undefined;
-    let owner = null;
-    for (const property of path) {
-        if (value === null || value === undefined || !(property in Object(value))) {
-            return { found: false, value: undefined, assignmentScope };
-        }
-        owner = value;
-        value = value[property];
-    }
-
-    if (owner && typeof value === "function") {
-        value = value.bind(owner);
-    }
-
-    return { found: true, value, assignmentScope };
-}
 
 function getForDefinition(definition) {
     let shouldAwait = false;
@@ -397,8 +331,12 @@ function getForDefinition(definition) {
     return { source, variable, body, shouldAwait };
 }
 
+function reservedDataKey(key) {
+    return key === "$array" || key === "$storage" || key === "$database";
+}
+
 function getWhileDefinition(definition, keys) {
-    if (keys.length !== 2 || !keys.includes("$do") || !keys.includes("$while")) {
+    if (keys.length !== 2 || !((keys[0] === "$do" && keys[1] === "$while") || (keys[0] === "$while" && keys[1] === "$do"))) {
         throw new Error("AST loops require exactly one '$do' body and one '$while' condition.");
     }
     return {
@@ -512,16 +450,6 @@ function createASTFunction(expression, { sandbox, node, registry }) {
     return { callback, bind };
 }
 
-function isClassLike(func) {
-    if (typeof func !== "function") return false;
-
-    const source = Function.prototype.toString.call(func);
-    if (/^class\s|^class{/.test(source)) return true;
-
-    return !!func.prototype && Object.getOwnPropertyNames(func.prototype)
-        .some(member => member !== "constructor");
-}
-
 function getIfDefinition(definition, expression = "$if") {
     if (expression !== "$if") {
         const parts = expression.split(".");
@@ -569,7 +497,7 @@ function parseConditionalValue(value, evaluate) {
 
 function resolveConditionalValueSync(value, context) {
     if (typeof value === "string" && value.startsWith("$")) {
-        const scoped = resolveScopedPath(value, context.registry, context.sandbox);
+        const scoped = resolveReference(value, context.registry, context.sandbox);
         if (scoped.found || /^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(value)) {
             return scoped.value;
         }
@@ -580,7 +508,7 @@ function resolveConditionalValueSync(value, context) {
 
 async function resolveConditionalValueAsync(value, context) {
     if (typeof value === "string" && value.startsWith("$")) {
-        const scoped = resolveScopedPath(value, context.registry, context.sandbox);
+        const scoped = resolveReference(value, context.registry, context.sandbox);
         if (scoped.found || /^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(value)) {
             return scoped.value;
         }
@@ -667,9 +595,33 @@ async function resolveNullishAsync(values, context) {
     }
 }
 
+// Preserve structural dispatch and validation for keys previously re-entering the AST.
+function requiresStructuralDispatch(key) {
+    return key.includes(".$") || key.startsWith("$if.") ||
+        key === "$if" || key === "$null" || key === "$await" ||
+        key === "$function" || key === "$async" || key === "$for";
+}
+
+function invokeOperatorSync(key, resolvedOperator, param, sandbox, node, registry, sequential) {
+    let evaluatedParam = param;
+    if (!literalArgument(param)) {
+        const { nestedSandbox, nestedRegistry } = createNestedScope(sandbox, registry);
+        evaluatedParam = executeSync({
+            executeAST: param,
+            sandbox: nestedSandbox,
+            node,
+            registry: nestedRegistry,
+            sequential
+        });
+    }
+    return invokeStructured(key, resolvedOperator, evaluatedParam, { node, registry, async: false });
+}
+
 function executeSync({ executeAST, sandbox, node, registry, sequential = false } = {}) {
     const targetNode = executeAST !== undefined ? executeAST : node;
     if (targetNode === null || targetNode === undefined) return targetNode;
+
+    if (literalArrayItem(targetNode)) return targetNode;
 
     if (!registry) {
         if (!(sandbox instanceof Map)) {
@@ -686,19 +638,12 @@ function executeSync({ executeAST, sandbox, node, registry, sequential = false }
         if (targetNode === "$break" || targetNode === "$continue" || targetNode === "$return") {
             throw new ASTControl(targetNode);
         }
-        const scoped = resolveScopedPath(targetNode, registry, sandbox);
-        if (scoped.found) return scoped.value;
-
-        if (targetNode.includes("$") || targetNode.includes("ObjectId()") || targetNode.includes("`")) {
-            let resolved = processOperators(node || null, targetNode, [], null, [], registry);
-            return unpackTokens(resolved, registry);
-        }
-        return targetNode;
+        return getValue(targetNode, { node, registry, sandbox, async: false });
     }
 
     // List Evaluator: maps items sequentially in a synchronous pipeline
     if (Array.isArray(targetNode)) {
-        return targetNode.map(item => executeSync({ executeAST: item, sandbox, node, registry, sequential }));
+        return targetNode.map(item => literalArrayItem(item) ? item : executeSync({ executeAST: item, sandbox, node, registry, sequential }));
     }
 
     if (typeof targetNode === "object") {
@@ -707,6 +652,7 @@ function executeSync({ executeAST, sandbox, node, registry, sequential = false }
         }
 
         const keys = Object.keys(targetNode);
+        const structuralKey = keys.length === 1 ? keys[0] : undefined;
         if (keys.includes("$do") || keys.includes("$while")) {
             const { body, condition, doFirst } = getWhileDefinition(targetNode, keys);
             const context = { sandbox, node, registry, sequential: true };
@@ -725,8 +671,6 @@ function executeSync({ executeAST, sandbox, node, registry, sequential = false }
             }
             return result;
         }
-
-        const structuralKey = keys.length === 1 ? keys[0] : undefined;
 
         const isConditionalExpression = structuralKey === "$if" || structuralKey?.startsWith("$if.");
 
@@ -764,7 +708,7 @@ function executeSync({ executeAST, sandbox, node, registry, sequential = false }
             const selected = selectConditionalBranch({
                 definition: getIfDefinition(targetNode[structuralKey], structuralKey),
                 evaluate: (value) => resolveConditionalValueSync(value, context),
-                exists: (value) => resolveScopedPath(value, registry, sandbox).found
+                exists: (value) => resolveReference(value, registry, sandbox).found
             });
             return selected.found
                 ? executeSync({ executeAST: selected.branch, ...context })
@@ -784,6 +728,13 @@ function executeSync({ executeAST, sandbox, node, registry, sequential = false }
             const source = resolveConditionalValueSync(sourceExpression, { sandbox, node, registry, sequential });
             if (!source || typeof source[Symbol.iterator] !== "function") {
                 throw new TypeError("AST '$for' source is not synchronously iterable.");
+            }
+
+            // Literal bodies cannot observe or mutate iteration bindings.
+            if (literalArrayItem(body)) {
+                let result;
+                for (const value of source) result = body;
+                return result;
             }
 
             let result;
@@ -813,45 +764,15 @@ function executeSync({ executeAST, sandbox, node, registry, sequential = false }
         }
 
         // Context Function/Operator Evaluation for single key objects
-        if (keys.length === 1 && keys[0].startsWith("$")) {
-            const key = keys[0];
+        if (structuralKey?.startsWith("$")) {
+            const key = structuralKey;
 
-            const resolvedOperator = resolveOperator(key, registry, sandbox);
-            let opFunc = resolvedOperator.value;
+            const resolvedOperator = resolveReference(key, registry, sandbox, true);
+            const opFunc = resolvedOperator.value;
             const { assignmentScope } = resolvedOperator;
 
             if (opFunc !== undefined || assignmentScope) {
-                const { nestedSandbox, nestedRegistry } = createNestedScope(sandbox, registry);
-                const evaluatedParam = executeSync({
-                    executeAST: targetNode[key],
-                    sandbox: nestedSandbox,
-                    node,
-                    registry: nestedRegistry,
-                    sequential
-                });
-                if (assignmentScope && typeof opFunc !== "function") {
-                    dotNotationToObject({ [key]: evaluatedParam }, assignmentScope);
-                    return evaluatedParam;
-                }
-                let opCtx = { element: node, registry };
-                if (typeof opFunc === "function") {
-                    const args = Array.isArray(evaluatedParam) ? evaluatedParam : [evaluatedParam];
-
-                    if (isClassLike(opFunc)) {
-                        return new opFunc(...args);
-                    }
-
-                    // Attempt invocation as function, fallback to constructor on TypeError
-                    try {
-                        return opFunc.call(opCtx, ...args);
-                    } catch (e) {
-                        if (e instanceof TypeError && /cannot be invoked without 'new'|class constructor/i.test(e.message)) {
-                            return new opFunc(...args);
-                        }
-                        throw e;
-                    }
-                }
-                return opFunc;
+                return invokeOperatorSync(key, resolvedOperator, targetNode[key], sandbox, node, registry, sequential);
             }
         }
 
@@ -870,26 +791,30 @@ function executeSync({ executeAST, sandbox, node, registry, sequential = false }
                 }));
             }
 
-            if (key !== "$return" && key.startsWith("$")) {
-                const operator = resolveOperator(key, registry, sandbox);
+            if (key.startsWith("$")) {
+                const operator = resolveReference(key, registry, sandbox, true);
                 if (
                     typeof operator.value === "function" ||
                     operator.assignmentScope
                 ) {
-                    resolvedObject[key] = executeSync({
-                        executeAST: { [key]: targetNode[key] },
-                        sandbox,
-                        node,
-                        registry,
-                        sequential
-                    });
+                    if (requiresStructuralDispatch(key)) {
+                        resolvedObject[key] = executeSync({
+                            executeAST: { [key]: targetNode[key] },
+                            sandbox,
+                            node,
+                            registry,
+                            sequential
+                        });
+                    } else {
+                        resolvedObject[key] = invokeOperatorSync(key, operator, targetNode[key], sandbox, node, registry, sequential);
+                    }
                     continue;
                 }
             }
 
             let finalKey = key;
 
-            if (key.startsWith("$") && !["$array", "filter", "$storage", "$database"].includes(key)) {
+            if (key.startsWith("$") && !reservedDataKey(key)) {
                 const resolvedKey = executeSync({ executeAST: key, sandbox, node, registry, sequential });
                 if (typeof resolvedKey === "string" || typeof resolvedKey === "number") {
                     finalKey = String(resolvedKey);
@@ -900,7 +825,7 @@ function executeSync({ executeAST, sandbox, node, registry, sequential = false }
 
             let finalValue = targetNode[key];
             if (typeof finalValue === "string") {
-                if (finalValue.startsWith("$") && !["$array", "filter", "$storage", "$database"].includes(finalValue)) {
+                if (finalValue.startsWith("$") && !reservedDataKey(finalValue)) {
                     finalValue = executeSync({ executeAST: finalValue, sandbox, node, registry, sequential });
                 } else if (finalValue.includes('{{') && finalValue.includes('}}')) {
                     finalValue = resolveInlinePlaceholdersSync(finalValue, { sandbox, node, registry, sequential });
@@ -925,9 +850,26 @@ function executeSync({ executeAST, sandbox, node, registry, sequential = false }
     return targetNode;
 }
 
+async function invokeOperatorAsync(key, resolvedOperator, param, sandbox, node, registry, sequential) {
+    let evaluatedParam = param;
+    if (!literalArgument(param)) {
+        const { nestedSandbox, nestedRegistry } = createNestedScope(sandbox, registry);
+        evaluatedParam = await executeAsync({
+            executeAST: param,
+            sandbox: nestedSandbox,
+            node,
+            registry: nestedRegistry,
+            sequential
+        });
+    }
+    return await invokeStructured(key, resolvedOperator, evaluatedParam, { node, registry, async: true });
+}
+
 async function executeAsync({ executeAST, sandbox, node, registry, sequential = false } = {}) {
     const targetNode = executeAST !== undefined ? executeAST : node;
     if (targetNode === null || targetNode === undefined) return targetNode;
+
+    if (literalArrayItem(targetNode)) return targetNode;
 
     if (!registry) {
         if (!(sandbox instanceof Map)) {
@@ -944,14 +886,7 @@ async function executeAsync({ executeAST, sandbox, node, registry, sequential = 
         if (targetNode === "$break" || targetNode === "$continue" || targetNode === "$return") {
             throw new ASTControl(targetNode);
         }
-        const scoped = resolveScopedPath(targetNode, registry, sandbox);
-        if (scoped.found) return scoped.value;
-
-        if (targetNode.includes("$") || targetNode.includes("ObjectId()") || targetNode.includes("`")) {
-            let resolved = await processOperatorsAsync(node || null, targetNode, [], null, [], registry);
-            return unpackTokens(resolved, registry);
-        }
-        return targetNode;
+        return await getValue(targetNode, { node, registry, sandbox, async: true });
     }
 
     // Statement arrays execute sequentially inside loops and functions.
@@ -959,12 +894,12 @@ async function executeAsync({ executeAST, sandbox, node, registry, sequential = 
         if (sequential) {
             const results = [];
             for (const item of targetNode) {
-                results.push(await executeAsync({ executeAST: item, sandbox, node, registry, sequential }));
+                results.push(literalArrayItem(item) ? item : await executeAsync({ executeAST: item, sandbox, node, registry, sequential }));
             }
             return results;
         }
         return await Promise.all(
-            targetNode.map(item => executeAsync({ executeAST: item, sandbox, node, registry, sequential }))
+            targetNode.map(item => literalArrayItem(item) ? item : executeAsync({ executeAST: item, sandbox, node, registry, sequential }))
         );
     }
 
@@ -974,6 +909,7 @@ async function executeAsync({ executeAST, sandbox, node, registry, sequential = 
         }
 
         const keys = Object.keys(targetNode);
+        const structuralKey = keys.length === 1 ? keys[0] : undefined;
         if (keys.includes("$do") || keys.includes("$while")) {
             const { body, condition, doFirst } = getWhileDefinition(targetNode, keys);
             const context = { sandbox, node, registry, sequential: true };
@@ -992,8 +928,6 @@ async function executeAsync({ executeAST, sandbox, node, registry, sequential = 
             }
             return result;
         }
-
-        const structuralKey = keys.length === 1 ? keys[0] : undefined;
 
         const isConditionalExpression = structuralKey === "$if" || structuralKey?.startsWith("$if.");
 
@@ -1037,7 +971,7 @@ async function executeAsync({ executeAST, sandbox, node, registry, sequential = 
             const selected = await selectConditionalBranchAsync({
                 definition: getIfDefinition(targetNode[structuralKey], structuralKey),
                 evaluate: (value) => resolveConditionalValueAsync(value, context),
-                exists: (value) => resolveScopedPath(value, registry, sandbox).found
+                exists: (value) => resolveReference(value, registry, sandbox).found
             });
             return selected.found
                 ? await executeAsync({ executeAST: selected.branch, ...context })
@@ -1060,6 +994,11 @@ async function executeAsync({ executeAST, sandbox, node, registry, sequential = 
                 );
                 if (!isIterable) {
                     throw new TypeError("AST '$for' '$await' source is not iterable.");
+                }
+
+                if (literalArrayItem(body)) {
+                    for await (const value of source) result = body;
+                    return result;
                 }
 
                 for await (const value of source) {
@@ -1089,6 +1028,11 @@ async function executeAsync({ executeAST, sandbox, node, registry, sequential = 
                     throw new TypeError("AST '$for' source is not synchronously iterable.");
                 }
 
+                if (literalArrayItem(body)) {
+                    for (const value of source) result = body;
+                    return result;
+                }
+
                 for (const value of source) {
                     const { iterationSandbox, iterationRegistry } = createIterationScope({
                         sandbox,
@@ -1116,45 +1060,15 @@ async function executeAsync({ executeAST, sandbox, node, registry, sequential = 
         }
 
         // Context Function/Operator Evaluation for single key objects
-        if (keys.length === 1 && keys[0].startsWith("$")) {
-            const key = keys[0];
+        if (structuralKey?.startsWith("$")) {
+            const key = structuralKey;
 
-            const resolvedOperator = resolveOperator(key, registry, sandbox);
-            let opFunc = resolvedOperator.value;
+            const resolvedOperator = resolveReference(key, registry, sandbox, true);
+            const opFunc = resolvedOperator.value;
             const { assignmentScope } = resolvedOperator;
 
             if (opFunc !== undefined || assignmentScope) {
-                const { nestedSandbox, nestedRegistry } = createNestedScope(sandbox, registry);
-                const evaluatedParam = await executeAsync({
-                    executeAST: targetNode[key],
-                    sandbox: nestedSandbox,
-                    node,
-                    registry: nestedRegistry,
-                    sequential
-                });
-                if (assignmentScope && typeof opFunc !== "function") {
-                    dotNotationToObject({ [key]: evaluatedParam }, assignmentScope);
-                    return evaluatedParam;
-                }
-                let opCtx = { element: node, registry };
-                if (typeof opFunc === "function") {
-                    const args = Array.isArray(evaluatedParam) ? evaluatedParam : [evaluatedParam];
-
-                    if (isClassLike(opFunc)) {
-                        return new opFunc(...args);
-                    }
-
-                    // Attempt invocation as function, fallback to constructor on TypeError
-                    try {
-                        return await opFunc.call(opCtx, ...args);
-                    } catch (e) {
-                        if (e instanceof TypeError && /cannot be invoked without 'new'|class constructor/i.test(e.message)) {
-                            return new opFunc(...args);
-                        }
-                        throw e;
-                    }
-                }
-                return opFunc;
+                return await invokeOperatorAsync(key, resolvedOperator, targetNode[key], sandbox, node, registry, sequential);
             }
         }
 
@@ -1173,26 +1087,30 @@ async function executeAsync({ executeAST, sandbox, node, registry, sequential = 
                 }));
             }
 
-            if (key !== "$return" && key.startsWith("$")) {
-                const operator = resolveOperator(key, registry, sandbox);
+            if (key.startsWith("$")) {
+                const operator = resolveReference(key, registry, sandbox, true);
                 if (
                     typeof operator.value === "function" ||
                     operator.assignmentScope
                 ) {
-                    resolvedObject[key] = await executeAsync({
-                        executeAST: { [key]: targetNode[key] },
-                        sandbox,
-                        node,
-                        registry,
-                        sequential
-                    });
+                    if (requiresStructuralDispatch(key)) {
+                        resolvedObject[key] = await executeAsync({
+                            executeAST: { [key]: targetNode[key] },
+                            sandbox,
+                            node,
+                            registry,
+                            sequential
+                        });
+                    } else {
+                        resolvedObject[key] = await invokeOperatorAsync(key, operator, targetNode[key], sandbox, node, registry, sequential);
+                    }
                     continue;
                 }
             }
 
             let finalKey = key;
 
-            if (key.startsWith("$") && !["$array", "filter", "$storage", "$database"].includes(key)) {
+            if (key.startsWith("$") && !reservedDataKey(key)) {
                 const resolvedKey = await executeAsync({ executeAST: key, sandbox, node, registry, sequential });
                 if (typeof resolvedKey === "string" || typeof resolvedKey === "number") {
                     finalKey = String(resolvedKey);
@@ -1203,7 +1121,7 @@ async function executeAsync({ executeAST, sandbox, node, registry, sequential = 
 
             let finalValue = targetNode[key];
             if (typeof finalValue === "string") {
-                if (finalValue.startsWith("$") && !["$array", "filter", "$storage", "$database"].includes(finalValue)) {
+                if (finalValue.startsWith("$") && !reservedDataKey(finalValue)) {
                     finalValue = await executeAsync({ executeAST: finalValue, sandbox, node, registry, sequential });
                 } else if (finalValue.includes('{{') && finalValue.includes('}}')) {
                     finalValue = await resolveInlinePlaceholdersAsync(finalValue, { sandbox, node, registry, sequential });
@@ -1258,8 +1176,8 @@ async function resolveInlinePlaceholdersAsync(str, { sandbox, node, registry, se
     return result;
 }
 
-export async function evaluateAST({ node, executeAST, payload, sandbox = {} } = {}) {
-    return await evaluateAsync({ node, executeAST, payload, sandbox });
+export async function evaluateAST({ node, executeAST, payload, sandbox = {}, scope } = {}) {
+    return await evaluateAsync({ node, executeAST, payload, sandbox, scope });
 }
 
 setEvaluators(evaluateSync, evaluateAsync);

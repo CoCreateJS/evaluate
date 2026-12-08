@@ -1,0 +1,11 @@
+{"name":"filter","mode":"evaluateSync","ms":45.76343800000001,"failures":0}
+{"name":"filter","mode":"evaluateAsync","ms":47.237865000000056,"failures":0}
+{"name":"transform","mode":"evaluateSync","ms":42.093916000000036,"failures":0}
+{"name":"transform","mode":"evaluateAsync","ms":45.43042800000012,"failures":0}
+{"name":"authorization","mode":"evaluateSync","ms":58.1819559999999,"failures":0}
+{"name":"authorization","mode":"evaluateAsync","ms":62.22030100000006,"failures":0}
+{"name":"workflow","mode":"evaluateSync","ms":66.02655200000027,"failures":0}
+{"name":"workflow","mode":"evaluateAsync","ms":82.03898799999979,"failures":0}
+{"name":"render","mode":"evaluateSync","ms":78.21696299999985,"failures":0}
+{"name":"render","mode":"evaluateAsync","ms":81.47412900000018,"failures":0}
+{"name":"async workflow","mode":"evaluateAsync","ms":46.81504899999982,"failures":0}
