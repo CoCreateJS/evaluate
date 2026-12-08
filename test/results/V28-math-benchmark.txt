@@ -1,0 +1,12 @@
+128 direct 2.27 ms / 5000
+128 structured 34.03 ms / 5000
+128 string 60.32 ms / 5000
+768 direct 15.03 ms / 5000
+768 structured 42.58 ms / 5000
+768 string 65.84 ms / 5000
+1536 direct 26.39 ms / 5000
+1536 structured 57.09 ms / 5000
+1536 string 93.72 ms / 5000
+3072 direct 52.06 ms / 5000
+3072 structured 79.96 ms / 5000
+3072 string 103.52 ms / 5000

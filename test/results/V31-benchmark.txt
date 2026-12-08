@@ -1,0 +1,1 @@
+Synthetic 100000 document traversal; median ms batch/streaming [ 5.7778749999999945, 34.04370899999998 ]

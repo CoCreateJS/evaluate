@@ -47,7 +47,6 @@ function resolvePayloadData(payload, execute) {
 
 function normalizeEvaluationOptions(options = {}) {
     const originalSandbox = options.sandbox;
-    const localScope = options.scope;
     const payload = options.payload;
     const execute = resolveExecute(payload);
     const data = resolvePayloadData(payload, execute);
@@ -66,20 +65,10 @@ function normalizeEvaluationOptions(options = {}) {
             if (!(key in baseSandboxScope)) setRoot(key, entry);
         }
     };
-    const addLocalRoots = (value) => {
-        if (!value || typeof value !== "object" || Array.isArray(value)) return;
-        const entries = value instanceof Map ? value.entries() : Object.entries(value);
-        for (const [key, entry] of entries) {
-            if (!(key in baseSandboxScope)) setRoot(key, entry);
-        }
-    };
 
     addRoots(originalSandbox);
     addRoots(payload);
     if (data !== payload) addRoots(data);
-    // Per-evaluation locals shadow payload-derived names without replacing
-    // registered globals, trusted server roots, or the reserved payload roots.
-    addLocalRoots(localScope);
     const serverRoots = createServerEvaluationRoots(payload || {});
     for (const [key, value] of Object.entries(serverRoots)) setRoot(key, value);
 
@@ -1176,8 +1165,8 @@ async function resolveInlinePlaceholdersAsync(str, { sandbox, node, registry, se
     return result;
 }
 
-export async function evaluateAST({ node, executeAST, payload, sandbox = {}, scope } = {}) {
-    return await evaluateAsync({ node, executeAST, payload, sandbox, scope });
+export async function evaluateAST({ node, executeAST, payload, sandbox = {} } = {}) {
+    return await evaluateAsync({ node, executeAST, payload, sandbox });
 }
 
 setEvaluators(evaluateSync, evaluateAsync);

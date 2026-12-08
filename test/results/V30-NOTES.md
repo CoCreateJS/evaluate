@@ -1,0 +1,1 @@
+V30: exact DBSCAN, reusable accumulator scratch buffers, documentation and tests. No parser changes. DB integration remains proposed, not verified. Quadratic clustering is intended for bounded collections; weights do not change core eligibility. Benchmark is synthetic and local. Full suite: 200 pass, one native globals dependency failure. No publication.

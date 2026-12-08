@@ -1,0 +1,1326 @@
+
+> @cocreate/evaluate@2.0.0 test
+> node --test test/*.test.js
+
+TAP version 13
+# Subtest: population accumulation is independent of response pagination
+ok 1 - population accumulation is independent of response pagination
+  ---
+  duration_ms: 4.581382
+  type: 'test'
+  ...
+# Subtest: computed ranking precedes limit
+ok 2 - computed ranking precedes limit
+  ---
+  duration_ms: 1.319248
+  type: 'test'
+  ...
+# Subtest: collection clustering uses only eligible population
+ok 3 - collection clustering uses only eligible population
+  ---
+  duration_ms: 8.543351
+  type: 'test'
+  ...
+# Subtest: evaluateSync: dotted destination receives a nested call result
+ok 4 - evaluateSync: dotted destination receives a nested call result
+  ---
+  duration_ms: 3.068132
+  type: 'test'
+  ...
+# Subtest: evaluateSync: sibling assignments use preceding results and preserve the host
+ok 5 - evaluateSync: sibling assignments use preceding results and preserve the host
+  ---
+  duration_ms: 0.735588
+  type: 'test'
+  ...
+# Subtest: evaluateSync: callable members retain invocation and receiver semantics
+ok 6 - evaluateSync: callable members retain invocation and receiver semantics
+  ---
+  duration_ms: 0.387413
+  type: 'test'
+  ...
+# Subtest: evaluateSync: assignments retain null, array, and function values
+ok 7 - evaluateSync: assignments retain null, array, and function values
+  ---
+  duration_ms: 1.948586
+  type: 'test'
+  ...
+# Subtest: evaluateSync: shared dot notation creates parents and appends array values
+ok 8 - evaluateSync: shared dot notation creates parents and appends array values
+  ---
+  duration_ms: 0.508566
+  type: 'test'
+  ...
+# Subtest: evaluateSync: undefined uses shared property deletion and array splice semantics
+ok 9 - evaluateSync: undefined uses shared property deletion and array splice semantics
+  ---
+  duration_ms: 0.249435
+  type: 'test'
+  ...
+# Subtest: evaluateSync: registry and Map sandbox roots keep their original references
+ok 10 - evaluateSync: registry and Map sandbox roots keep their original references
+  ---
+  duration_ms: 0.329045
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: dotted destination receives a nested call result
+ok 11 - evaluateAsync: dotted destination receives a nested call result
+  ---
+  duration_ms: 1.094999
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: sibling assignments use preceding results and preserve the host
+ok 12 - evaluateAsync: sibling assignments use preceding results and preserve the host
+  ---
+  duration_ms: 0.632092
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: callable members retain invocation and receiver semantics
+ok 13 - evaluateAsync: callable members retain invocation and receiver semantics
+  ---
+  duration_ms: 0.469457
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: assignments retain null, array, and function values
+ok 14 - evaluateAsync: assignments retain null, array, and function values
+  ---
+  duration_ms: 0.714487
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: shared dot notation creates parents and appends array values
+ok 15 - evaluateAsync: shared dot notation creates parents and appends array values
+  ---
+  duration_ms: 0.323958
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: undefined uses shared property deletion and array splice semantics
+ok 16 - evaluateAsync: undefined uses shared property deletion and array splice semantics
+  ---
+  duration_ms: 0.183186
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: registry and Map sandbox roots keep their original references
+ok 17 - evaluateAsync: registry and Map sandbox roots keep their original references
+  ---
+  duration_ms: 0.222615
+  type: 'test'
+  ...
+# Subtest: asynchronous assignment waits for the initializer result
+ok 18 - asynchronous assignment waits for the initializer result
+  ---
+  duration_ms: 0.223467
+  type: 'test'
+  ...
+# Subtest: AST reads the current element value in sync and async contexts
+ok 19 - AST reads the current element value in sync and async contexts
+  ---
+  duration_ms: 3.2124
+  type: 'test'
+  ...
+# Subtest: AST direct equality preserves string branch keys
+ok 20 - AST direct equality preserves string branch keys
+  ---
+  duration_ms: 3.659614
+  type: 'test'
+  ...
+# Subtest: AST boolean branch keys require explicit boolean operators
+ok 21 - AST boolean branch keys require explicit boolean operators
+  ---
+  duration_ms: 0.741728
+  type: 'test'
+  ...
+# Subtest: AST JSON parsing maps boolean strings and booleans without regex
+ok 22 - AST JSON parsing maps boolean strings and booleans without regex
+  ---
+  duration_ms: 2.142227
+  type: 'test'
+  ...
+# Subtest: AST regex maps string booleans
+ok 23 - AST regex maps string booleans
+  ---
+  duration_ms: 0.535156
+  type: 'test'
+  ...
+# Subtest: OperatorJS does not execute JavaScript function blocks in safeParse
+ok 24 - OperatorJS does not execute JavaScript function blocks in safeParse
+  ---
+  duration_ms: 1.153798
+  type: 'test'
+  ...
+# Subtest: OperatorJS converts a backtick value to a string inside a safeParse ternary
+ok 25 - OperatorJS converts a backtick value to a string inside a safeParse ternary
+  ---
+  duration_ms: 2.430041
+  type: 'test'
+  ...
+# Subtest: AST conditional mapping works with an injected sandbox value
+ok 26 - AST conditional mapping works with an injected sandbox value
+  ---
+  duration_ms: 0.574636
+  type: 'test'
+  ...
+# Subtest: AST browser globals read window and the current CoCreate namespace
+ok 27 - AST browser globals read window and the current CoCreate namespace
+  ---
+  duration_ms: 0.927838
+  type: 'test'
+  ...
+# Subtest: AST browser global paths support assignments and preserve method receivers
+ok 28 - AST browser global paths support assignments and preserve method receivers
+  ---
+  duration_ms: 2.318964
+  type: 'test'
+  ...
+# Subtest: OperatorJS accepts browser globals inside expressions
+ok 29 - OperatorJS accepts browser globals inside expressions
+  ---
+  duration_ms: 2.464773
+  type: 'test'
+  ...
+# Subtest: browser sandbox roots add custom bindings without replacing browser globals
+ok 30 - browser sandbox roots add custom bindings without replacing browser globals
+  ---
+  duration_ms: 0.652243
+  type: 'test'
+  ...
+# Subtest: evaluateSync: break and continue skip remaining object steps
+ok 31 - evaluateSync: break and continue skip remaining object steps
+  ---
+  duration_ms: 7.827102
+  type: 'test'
+  ...
+# Subtest: evaluateSync: break and continue skip remaining array steps
+ok 32 - evaluateSync: break and continue skip remaining array steps
+  ---
+  duration_ms: 0.989291
+  type: 'test'
+  ...
+# Subtest: evaluateSync: object command payloads are ignored, even false or executable values
+ok 33 - evaluateSync: object command payloads are ignored, even false or executable values
+  ---
+  duration_ms: 3.711752
+  type: 'test'
+  ...
+# Subtest: evaluateSync: control applies only to the nearest loop
+ok 34 - evaluateSync: control applies only to the nearest loop
+  ---
+  duration_ms: 1.902827
+  type: 'test'
+  ...
+# Subtest: evaluateSync: return unwinds conditions and nested loops to the entry point
+ok 35 - evaluateSync: return unwinds conditions and nested loops to the entry point
+  ---
+  duration_ms: 0.659253
+  type: 'test'
+  ...
+# Subtest: evaluateSync: sync function return stops statement arrays and stays local
+ok 36 - evaluateSync: sync function return stops statement arrays and stays local
+  ---
+  duration_ms: 1.933182
+  type: 'test'
+  ...
+# Subtest: evaluateSync: async function return stops statement arrays and stays local
+ok 37 - evaluateSync: async function return stops statement arrays and stays local
+  ---
+  duration_ms: 4.213046
+  type: 'test'
+  ...
+# Subtest: evaluateSync: invalid break and continue fail at entry and function boundaries
+ok 38 - evaluateSync: invalid break and continue fail at entry and function boundaries
+  ---
+  duration_ms: 5.399886
+  type: 'test'
+  ...
+# Subtest: evaluateSync: bare return yields undefined and stops the function
+ok 39 - evaluateSync: bare return yields undefined and stops the function
+  ---
+  duration_ms: 0.489428
+  type: 'test'
+  ...
+# Subtest: evaluateSync: iterator closes on break and return, but not continue
+ok 40 - evaluateSync: iterator closes on break and return, but not continue
+  ---
+  duration_ms: 0.738572
+  type: 'test'
+  ...
+# Subtest: evaluateSync: ordinary errors escape loops unchanged
+ok 41 - evaluateSync: ordinary errors escape loops unchanged
+  ---
+  duration_ms: 0.350147
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: break and continue skip remaining object steps
+ok 42 - evaluateAsync: break and continue skip remaining object steps
+  ---
+  duration_ms: 0.722158
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: break and continue skip remaining array steps
+ok 43 - evaluateAsync: break and continue skip remaining array steps
+  ---
+  duration_ms: 0.581797
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: object command payloads are ignored, even false or executable values
+ok 44 - evaluateAsync: object command payloads are ignored, even false or executable values
+  ---
+  duration_ms: 5.554999
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: control applies only to the nearest loop
+ok 45 - evaluateAsync: control applies only to the nearest loop
+  ---
+  duration_ms: 2.106023
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: return unwinds conditions and nested loops to the entry point
+ok 46 - evaluateAsync: return unwinds conditions and nested loops to the entry point
+  ---
+  duration_ms: 1.702825
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: sync function return stops statement arrays and stays local
+ok 47 - evaluateAsync: sync function return stops statement arrays and stays local
+  ---
+  duration_ms: 0.605462
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: async function return stops statement arrays and stays local
+ok 48 - evaluateAsync: async function return stops statement arrays and stays local
+  ---
+  duration_ms: 1.640932
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: invalid break and continue fail at entry and function boundaries
+ok 49 - evaluateAsync: invalid break and continue fail at entry and function boundaries
+  ---
+  duration_ms: 2.002327
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: bare return yields undefined and stops the function
+ok 50 - evaluateAsync: bare return yields undefined and stops the function
+  ---
+  duration_ms: 0.08599
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: iterator closes on break and return, but not continue
+ok 51 - evaluateAsync: iterator closes on break and return, but not continue
+  ---
+  duration_ms: 0.308265
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: ordinary errors escape loops unchanged
+ok 52 - evaluateAsync: ordinary errors escape loops unchanged
+  ---
+  duration_ms: 0.388996
+  type: 'test'
+  ...
+# Subtest: async iterable loop supports continue, break, return, and iterator cleanup
+ok 53 - async iterable loop supports continue, break, return, and iterator cleanup
+  ---
+  duration_ms: 1.782486
+  type: 'test'
+  ...
+# Subtest: evaluateAST uses the same entry boundary for expressions and control flow
+ok 54 - evaluateAST uses the same entry boundary for expressions and control flow
+  ---
+  duration_ms: 0.517049
+  type: 'test'
+  ...
+# Subtest: evaluateSync: explicit return preserves falsy values and skips following steps
+ok 55 - evaluateSync: explicit return preserves falsy values and skips following steps
+  ---
+  duration_ms: 0.34474
+  type: 'test'
+  ...
+# Subtest: evaluateSync: reading control strings from data does not execute them
+ok 56 - evaluateSync: reading control strings from data does not execute them
+  ---
+  duration_ms: 0.118478
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: explicit return preserves falsy values and skips following steps
+ok 57 - evaluateAsync: explicit return preserves falsy values and skips following steps
+  ---
+  duration_ms: 0.651522
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: reading control strings from data does not execute them
+ok 58 - evaluateAsync: reading control strings from data does not execute them
+  ---
+  duration_ms: 0.09957
+  type: 'test'
+  ...
+# Subtest: an explicit synchronous function return preserves a Promise without awaiting it
+ok 59 - an explicit synchronous function return preserves a Promise without awaiting it
+  ---
+  duration_ms: 0.131297
+  type: 'test'
+  ...
+# Subtest: concurrent async callback invocations keep control flow isolated
+ok 60 - concurrent async callback invocations keep control flow isolated
+  ---
+  duration_ms: 2.682171
+  type: 'test'
+  ...
+# Subtest: file AST globals directly delegate to shared conversion helpers
+ok 61 - file AST globals directly delegate to shared conversion helpers
+  ---
+  duration_ms: 7.481911
+  type: 'test'
+  ...
+# Subtest: async AST awaits File/Blob conversion
+ok 62 - async AST awaits File/Blob conversion
+  ---
+  duration_ms: 2.350011
+  type: 'test'
+  ...
+# Subtest: evaluateSync: $function returns synchronously regardless of its creator
+ok 63 - evaluateSync: $function returns synchronously regardless of its creator
+  ---
+  duration_ms: 2.06416
+  type: 'test'
+  ...
+# Subtest: evaluateSync: $async creates a deferred async callback that can await
+ok 64 - evaluateSync: $async creates a deferred async callback that can await
+  ---
+  duration_ms: 2.109037
+  type: 'test'
+  ...
+# Subtest: evaluateSync: $function preserves scope, parameters, and binding
+ok 65 - evaluateSync: $function preserves scope, parameters, and binding
+  ---
+  duration_ms: 0.71683
+  type: 'test'
+  ...
+# Subtest: evaluateSync: $async preserves scope, parameters, and binding
+ok 66 - evaluateSync: $async preserves scope, parameters, and binding
+  ---
+  duration_ms: 0.442427
+  type: 'test'
+  ...
+# Subtest: evaluateSync: synchronous callbacks throw and asynchronous callbacks reject
+ok 67 - evaluateSync: synchronous callbacks throw and asynchronous callbacks reject
+  ---
+  duration_ms: 1.103833
+  type: 'test'
+  ...
+# Subtest: evaluateSync: $await in an ordinary callback requires explicit $async
+ok 68 - evaluateSync: $await in an ordinary callback requires explicit $async
+  ---
+  duration_ms: 0.343498
+  type: 'test'
+  ...
+# Subtest: evaluateSync: removed async flags and invalid wrappers fail clearly
+ok 69 - evaluateSync: removed async flags and invalid wrappers fail clearly
+  ---
+  duration_ms: 0.46476
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: $function returns synchronously regardless of its creator
+ok 70 - evaluateAsync: $function returns synchronously regardless of its creator
+  ---
+  duration_ms: 0.176947
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: $async creates a deferred async callback that can await
+ok 71 - evaluateAsync: $async creates a deferred async callback that can await
+  ---
+  duration_ms: 0.778323
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: $function preserves scope, parameters, and binding
+ok 72 - evaluateAsync: $function preserves scope, parameters, and binding
+  ---
+  duration_ms: 0.485401
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: $async preserves scope, parameters, and binding
+ok 73 - evaluateAsync: $async preserves scope, parameters, and binding
+  ---
+  duration_ms: 0.330879
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: synchronous callbacks throw and asynchronous callbacks reject
+ok 74 - evaluateAsync: synchronous callbacks throw and asynchronous callbacks reject
+  ---
+  duration_ms: 0.330698
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: $await in an ordinary callback requires explicit $async
+ok 75 - evaluateAsync: $await in an ordinary callback requires explicit $async
+  ---
+  duration_ms: 0.244458
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: removed async flags and invalid wrappers fail clearly
+ok 76 - evaluateAsync: removed async flags and invalid wrappers fail clearly
+  ---
+  duration_ms: 0.759204
+  type: 'test'
+  ...
+# Subtest: async initialization still awaits existing library functions
+ok 77 - async initialization still awaits existing library functions
+  ---
+  duration_ms: 0.203616
+  type: 'test'
+  ...
+# Subtest: a JSON callback highlights supported code and returns a synchronous fallback
+ok 78 - a JSON callback highlights supported code and returns a synchronous fallback
+  ---
+  duration_ms: 1.864189
+  type: 'test'
+  ...
+# node:internal/modules/package_json_reader:256
+#   throw new ERR_MODULE_NOT_FOUND(packageName, fileURLToPath(base), null);
+#         ^
+# Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@cocreate/kms' imported from /tmp/eval31/src/modules/evaluate/serverGlobals.js
+#     at Object.getPackageJSONURL (node:internal/modules/package_json_reader:256:9)
+#     at packageResolve (node:internal/modules/esm/resolve:768:81)
+#     at moduleResolve (node:internal/modules/esm/resolve:854:18)
+#     at defaultResolve (node:internal/modules/esm/resolve:984:11)
+#     at ModuleLoader.defaultResolve (node:internal/modules/esm/loader:780:12)
+#     at \#cachedDefaultResolve (node:internal/modules/esm/loader:704:25)
+#     at ModuleLoader.resolve (node:internal/modules/esm/loader:687:38)
+#     at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:305:38)
+#     at ModuleJob._link (node:internal/modules/esm/module_job:137:49) {
+#   code: 'ERR_MODULE_NOT_FOUND'
+# }
+# Node.js v22.16.0
+# Subtest: test/evaluateNativeGlobals.test.js
+not ok 7 - test/evaluateNativeGlobals.test.js
+  ---
+  duration_ms: 56.536566
+  type: 'test'
+  location: '/tmp/eval31/test/evaluateNativeGlobals.test.js:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: 1
+  signal: ~
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# Subtest: AST preserves explicit undefined and null operators
+ok 80 - AST preserves explicit undefined and null operators
+  ---
+  duration_ms: 2.791415
+  type: 'test'
+  ...
+# Subtest: AST preserves an unknown operator instead of treating it as undefined
+ok 81 - AST preserves an unknown operator instead of treating it as undefined
+  ---
+  duration_ms: 1.809837
+  type: 'test'
+  ...
+# Subtest: shared native roots work without importing the server entry
+ok 82 - shared native roots work without importing the server entry
+  ---
+  duration_ms: 9.015702
+  type: 'test'
+  ...
+# Subtest: native global functions keep their global receiver
+ok 83 - native global functions keep their global receiver
+  ---
+  duration_ms: 20.976413
+  type: 'test'
+  ...
+# Subtest: backticks stringify values without evaluating the returned text again
+ok 84 - backticks stringify values without evaluating the returned text again
+  ---
+  duration_ms: 10.198034
+  type: 'test'
+  ...
+# Subtest: the badge ternary handles booleans and strings in sync and async AST
+ok 85 - the badge ternary handles booleans and strings in sync and async AST
+  ---
+  duration_ms: 4.994664
+  type: 'test'
+  ...
+# Subtest: single and double quotes preserve operators and backticks verbatim
+ok 86 - single and double quotes preserve operators and backticks verbatim
+  ---
+  duration_ms: 2.226545
+  type: 'test'
+  ...
+# Subtest: backtick interpolation retains the AST sandbox and mixed literal text
+ok 87 - backtick interpolation retains the AST sandbox and mixed literal text
+  ---
+  duration_ms: 0.972625
+  type: 'test'
+  ...
+# Subtest: replacing an operator never modifies an identical occurrence inside quotes
+ok 88 - replacing an operator never modifies an identical occurrence inside quotes
+  ---
+  duration_ms: 0.758653
+  type: 'test'
+  ...
+# Subtest: each AST evaluation removes one backtick layer before the final string conversion
+ok 89 - each AST evaluation removes one backtick layer before the final string conversion
+  ---
+  duration_ms: 2.90101
+  type: 'test'
+  ...
+# Subtest: backticks preserve single and double quotes at every layer
+ok 90 - backticks preserve single and double quotes at every layer
+  ---
+  duration_ms: 0.580384
+  type: 'test'
+  ...
+# Subtest: AST can stop a pipeline with a defined error in sync and async execution
+ok 91 - AST can stop a pipeline with a defined error in sync and async execution
+  ---
+  duration_ms: 2.148737
+  type: 'test'
+  ...
+# Subtest: evaluateSync: do-while polls until the supplied API returns true
+ok 92 - evaluateSync: do-while polls until the supplied API returns true
+  ---
+  duration_ms: 6.373772
+  type: 'test'
+  ...
+# Subtest: evaluateSync: do-while respects initial falsy conditions
+ok 93 - evaluateSync: do-while respects initial falsy conditions
+  ---
+  duration_ms: 0.616008
+  type: 'test'
+  ...
+# Subtest: evaluateSync: do-while reevaluates state and honors break and continue
+ok 94 - evaluateSync: do-while reevaluates state and honors break and continue
+  ---
+  duration_ms: 3.405762
+  type: 'test'
+  ...
+# Subtest: evaluateSync: do-while continue still checks the condition, break skips it
+ok 95 - evaluateSync: do-while continue still checks the condition, break skips it
+  ---
+  duration_ms: 0.228074
+  type: 'test'
+  ...
+# Subtest: evaluateSync: do-while return exits the function and break stays in the nearest loop
+ok 96 - evaluateSync: do-while return exits the function and break stays in the nearest loop
+  ---
+  duration_ms: 1.006035
+  type: 'test'
+  ...
+# Subtest: evaluateSync: while-do respects initial falsy conditions
+ok 97 - evaluateSync: while-do respects initial falsy conditions
+  ---
+  duration_ms: 0.35154
+  type: 'test'
+  ...
+# Subtest: evaluateSync: while-do reevaluates state and honors break and continue
+ok 98 - evaluateSync: while-do reevaluates state and honors break and continue
+  ---
+  duration_ms: 0.937773
+  type: 'test'
+  ...
+# Subtest: evaluateSync: while-do continue still checks the condition, break skips it
+ok 99 - evaluateSync: while-do continue still checks the condition, break skips it
+  ---
+  duration_ms: 0.281224
+  type: 'test'
+  ...
+# Subtest: evaluateSync: while-do return exits the function and break stays in the nearest loop
+ok 100 - evaluateSync: while-do return exits the function and break stays in the nearest loop
+  ---
+  duration_ms: 0.592172
+  type: 'test'
+  ...
+# Subtest: evaluateSync: malformed while/do pairs fail clearly
+ok 101 - evaluateSync: malformed while/do pairs fail clearly
+  ---
+  duration_ms: 0.833816
+  type: 'test'
+  ...
+# Subtest: evaluateSync: errors in the body and condition propagate unchanged
+ok 102 - evaluateSync: errors in the body and condition propagate unchanged
+  ---
+  duration_ms: 0.732233
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: do-while polls until the supplied API returns true
+ok 103 - evaluateAsync: do-while polls until the supplied API returns true
+  ---
+  duration_ms: 2.08434
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: do-while respects initial falsy conditions
+ok 104 - evaluateAsync: do-while respects initial falsy conditions
+  ---
+  duration_ms: 0.315045
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: do-while reevaluates state and honors break and continue
+ok 105 - evaluateAsync: do-while reevaluates state and honors break and continue
+  ---
+  duration_ms: 1.446209
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: do-while continue still checks the condition, break skips it
+ok 106 - evaluateAsync: do-while continue still checks the condition, break skips it
+  ---
+  duration_ms: 0.260752
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: do-while return exits the function and break stays in the nearest loop
+ok 107 - evaluateAsync: do-while return exits the function and break stays in the nearest loop
+  ---
+  duration_ms: 0.439021
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: while-do respects initial falsy conditions
+ok 108 - evaluateAsync: while-do respects initial falsy conditions
+  ---
+  duration_ms: 0.224388
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: while-do reevaluates state and honors break and continue
+ok 109 - evaluateAsync: while-do reevaluates state and honors break and continue
+  ---
+  duration_ms: 1.950499
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: while-do continue still checks the condition, break skips it
+ok 110 - evaluateAsync: while-do continue still checks the condition, break skips it
+  ---
+  duration_ms: 0.147743
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: while-do return exits the function and break stays in the nearest loop
+ok 111 - evaluateAsync: while-do return exits the function and break stays in the nearest loop
+  ---
+  duration_ms: 0.676629
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: malformed while/do pairs fail clearly
+ok 112 - evaluateAsync: malformed while/do pairs fail clearly
+  ---
+  duration_ms: 0.195855
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: errors in the body and condition propagate unchanged
+ok 113 - evaluateAsync: errors in the body and condition propagate unchanged
+  ---
+  duration_ms: 0.372461
+  type: 'test'
+  ...
+# Subtest: async do-while awaits each API response before checking and calling again
+ok 114 - async do-while awaits each API response before checking and calling again
+  ---
+  duration_ms: 29.885068
+  type: 'test'
+  ...
+# Subtest: async while awaits condition calls and a scoped Promise condition
+ok 115 - async while awaits condition calls and a scoped Promise condition
+  ---
+  duration_ms: 1.01548
+  type: 'test'
+  ...
+# Subtest: statistics and weighted accumulation
+ok 116 - statistics and weighted accumulation
+  ---
+  duration_ms: 1.505468
+  type: 'test'
+  ...
+# Subtest: vector operations and dimensions
+ok 117 - vector operations and dimensions
+  ---
+  duration_ms: 0.831152
+  type: 'test'
+  ...
+# Subtest: spatial distance and spherical centroid
+ok 118 - spatial distance and spherical centroid
+  ---
+  duration_ms: 0.499743
+  type: 'test'
+  ...
+# Subtest: both evaluator representations and async execution
+ok 119 - both evaluator representations and async execution
+  ---
+  duration_ms: 5.863203
+  type: 'test'
+  ...
+# Subtest: interpolation preserves whitespace
+ok 120 - interpolation preserves whitespace
+  ---
+  duration_ms: 0.262676
+  type: 'test'
+  ...
+# Subtest: weighted neighborhoods and deterministic peak
+ok 121 - weighted neighborhoods and deterministic peak
+  ---
+  duration_ms: 1.887433
+  type: 'test'
+  ...
+# Subtest: metrics, inclusive radius, validation
+ok 122 - metrics, inclusive radius, validation
+  ---
+  duration_ms: 0.59047
+  type: 'test'
+  ...
+# Subtest: streaming centroid agrees with batch
+ok 123 - streaming centroid agrees with batch
+  ---
+  duration_ms: 0.618241
+  type: 'test'
+  ...
+# Subtest: structured density sync and async
+ok 124 - structured density sync and async
+  ---
+  duration_ms: 2.666397
+  type: 'test'
+  ...
+# Subtest: DBSCAN core expansion, border and noise
+ok 125 - DBSCAN core expansion, border and noise
+  ---
+  duration_ms: 1.495754
+  type: 'test'
+  ...
+# Subtest: spherical and cosine clustering
+ok 126 - spherical and cosine clustering
+  ---
+  duration_ms: 0.426122
+  type: 'test'
+  ...
+# Subtest: accumulator rollback and scratch reuse
+ok 127 - accumulator rollback and scratch reuse
+  ---
+  duration_ms: 1.12176
+  type: 'test'
+  ...
+# Subtest: structured clustering sync and async
+ok 128 - structured clustering sync and async
+  ---
+  duration_ms: 1.656856
+  type: 'test'
+  ...
+# Subtest: evaluateSync: logical precedence and lazy branches
+ok 129 - evaluateSync: logical precedence and lazy branches
+  ---
+  duration_ms: 4.866812
+  type: 'test'
+  ...
+# Subtest: evaluateSync: conditional payload assignment
+ok 130 - evaluateSync: conditional payload assignment
+  ---
+  duration_ms: 1.287009
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: logical precedence and lazy branches
+ok 131 - evaluateAsync: logical precedence and lazy branches
+  ---
+  duration_ms: 2.033734
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: conditional payload assignment
+ok 132 - evaluateAsync: conditional payload assignment
+  ---
+  duration_ms: 0.523719
+  type: 'test'
+  ...
+# Subtest: evaluateSync: nested conditional boundaries
+ok 133 - evaluateSync: nested conditional boundaries
+  ---
+  duration_ms: 7.457215
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: nested conditional boundaries
+ok 134 - evaluateAsync: nested conditional boundaries
+  ---
+  duration_ms: 1.537556
+  type: 'test'
+  ...
+# Subtest: selected asynchronous nested expression resumes without replay
+ok 135 - selected asynchronous nested expression resumes without replay
+  ---
+  duration_ms: 0.695979
+  type: 'test'
+  ...
+# Subtest: generated expression grammar is current
+ok 136 - generated expression grammar is current
+  ---
+  duration_ms: 36.918249
+  type: 'test'
+  ...
+# Subtest: evaluateSync: direct and deferred grammar parity
+ok 137 - evaluateSync: direct and deferred grammar parity
+  ---
+  duration_ms: 6.255014
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: direct and deferred grammar parity
+ok 138 - evaluateAsync: direct and deferred grammar parity
+  ---
+  duration_ms: 1.834033
+  type: 'test'
+  ...
+# safeParse error: Expected expression (Expr: "1 +") SyntaxError: Expected expression
+#     at parsePrimary (file:///tmp/eval31/src/modules/evaluate/operators.js:255:64)
+#     at parseMultiplicative (file:///tmp/eval31/src/modules/evaluate/operators.js:241:21)
+#     at parseAdditive (file:///tmp/eval31/src/modules/evaluate/operators.js:232:26)
+#     at parseComparison (file:///tmp/eval31/src/modules/evaluate/operators.js:210:21)
+#     at parseAnd (file:///tmp/eval31/src/modules/evaluate/operators.js:199:21)
+#     at parseOr (file:///tmp/eval31/src/modules/evaluate/operators.js:188:21)
+#     at parseTernary (file:///tmp/eval31/src/modules/evaluate/operators.js:176:23)
+#     at parseAssignment (file:///tmp/eval31/src/modules/evaluate/operators.js:164:23)
+#     at parse (file:///tmp/eval31/src/modules/evaluate/operators.js:160:17)
+#     at safeParse (file:///tmp/eval31/src/modules/evaluate/operators.js:380:9)
+# safeParse error: Expected closing parenthesis (Expr: "(1 + 2") SyntaxError: Expected closing parenthesis
+#     at parsePrimary (file:///tmp/eval31/src/modules/evaluate/operators.js:262:43)
+#     at parseMultiplicative (file:///tmp/eval31/src/modules/evaluate/operators.js:241:21)
+#     at parseAdditive (file:///tmp/eval31/src/modules/evaluate/operators.js:229:21)
+#     at parseComparison (file:///tmp/eval31/src/modules/evaluate/operators.js:210:21)
+#     at parseAnd (file:///tmp/eval31/src/modules/evaluate/operators.js:199:21)
+#     at parseOr (file:///tmp/eval31/src/modules/evaluate/operators.js:188:21)
+#     at parseTernary (file:///tmp/eval31/src/modules/evaluate/operators.js:176:23)
+#     at parseAssignment (file:///tmp/eval31/src/modules/evaluate/operators.js:164:23)
+#     at parse (file:///tmp/eval31/src/modules/evaluate/operators.js:160:17)
+#     at safeParse (file:///tmp/eval31/src/modules/evaluate/operators.js:380:9)
+# Subtest: malformed math does not return a partial value
+ok 139 - malformed math does not return a partial value
+  ---
+  duration_ms: 2.544333
+  type: 'test'
+  ...
+# Subtest: processOperators: deferred exclusion and method calls
+ok 140 - processOperators: deferred exclusion and method calls
+  ---
+  duration_ms: 3.622908
+  type: 'test'
+  ...
+# Subtest: processOperatorsAsync: deferred exclusion and method calls
+ok 141 - processOperatorsAsync: deferred exclusion and method calls
+  ---
+  duration_ms: 1.319618
+  type: 'test'
+  ...
+# safeParse error: Expected expression (Expr: "object.bump() +") SyntaxError: Expected expression
+#     at parsePrimary (file:///tmp/eval31/src/modules/evaluate/operators.js:255:64)
+#     at parseMultiplicative (file:///tmp/eval31/src/modules/evaluate/operators.js:241:21)
+#     at parseAdditive (file:///tmp/eval31/src/modules/evaluate/operators.js:232:26)
+#     at parseComparison (file:///tmp/eval31/src/modules/evaluate/operators.js:210:21)
+#     at parseAnd (file:///tmp/eval31/src/modules/evaluate/operators.js:199:21)
+#     at parseOr (file:///tmp/eval31/src/modules/evaluate/operators.js:188:21)
+#     at parseTernary (file:///tmp/eval31/src/modules/evaluate/operators.js:176:23)
+#     at parseAssignment (file:///tmp/eval31/src/modules/evaluate/operators.js:164:23)
+#     at parse (file:///tmp/eval31/src/modules/evaluate/operators.js:160:17)
+#     at safeParse (file:///tmp/eval31/src/modules/evaluate/operators.js:380:9)
+# safeParse error: Expected expression (Expr: "object.bump() ? 1 :") SyntaxError: Expected expression
+#     at parsePrimary (file:///tmp/eval31/src/modules/evaluate/operators.js:255:64)
+#     at parseMultiplicative (file:///tmp/eval31/src/modules/evaluate/operators.js:241:21)
+#     at parseAdditive (file:///tmp/eval31/src/modules/evaluate/operators.js:229:21)
+#     at parseComparison (file:///tmp/eval31/src/modules/evaluate/operators.js:210:21)
+#     at parseAnd (file:///tmp/eval31/src/modules/evaluate/operators.js:199:21)
+#     at parseOr (file:///tmp/eval31/src/modules/evaluate/operators.js:188:21)
+#     at parseTernary (file:///tmp/eval31/src/modules/evaluate/operators.js:176:23)
+#     at parseAssignment (file:///tmp/eval31/src/modules/evaluate/operators.js:164:23)
+#     at parseTernary (file:///tmp/eval31/src/modules/evaluate/operators.js:183:21)
+#     at parseAssignment (file:///tmp/eval31/src/modules/evaluate/operators.js:164:23)
+# Subtest: invalid direct math is validated before assignments, getters and calls
+ok 142 - invalid direct math is validated before assignments, getters and calls
+  ---
+  duration_ms: 2.186013
+  type: 'test'
+  ...
+# Subtest: processOperators: invalid outer conditional does not execute deferred calls
+ok 143 - processOperators: invalid outer conditional does not execute deferred calls
+  ---
+  duration_ms: 2.415078
+  type: 'test'
+  ...
+# Subtest: processOperatorsAsync: invalid outer conditional does not execute deferred calls
+ok 144 - processOperatorsAsync: invalid outer conditional does not execute deferred calls
+  ---
+  duration_ms: 0.759835
+  type: 'test'
+  ...
+# safeParse error: Expected expression (Expr: " __LAZY_0__ + ") SyntaxError: Expected expression
+#     at parsePrimary (file:///tmp/eval31/src/modules/evaluate/operators.js:255:64)
+#     at parseMultiplicative (file:///tmp/eval31/src/modules/evaluate/operators.js:241:21)
+#     at parseAdditive (file:///tmp/eval31/src/modules/evaluate/operators.js:232:26)
+#     at parseComparison (file:///tmp/eval31/src/modules/evaluate/operators.js:210:21)
+#     at parseAnd (file:///tmp/eval31/src/modules/evaluate/operators.js:199:21)
+#     at parseOr (file:///tmp/eval31/src/modules/evaluate/operators.js:188:21)
+#     at parseTernary (file:///tmp/eval31/src/modules/evaluate/operators.js:176:23)
+#     at parseAssignment (file:///tmp/eval31/src/modules/evaluate/operators.js:164:23)
+#     at parse (file:///tmp/eval31/src/modules/evaluate/operators.js:160:17)
+#     at safeParse (file:///tmp/eval31/src/modules/evaluate/operators.js:380:9)
+# safeParse error: Expected expression (Expr: " __LAZY_0__ + ") SyntaxError: Expected expression
+#     at parsePrimary (file:///tmp/eval31/src/modules/evaluate/operators.js:255:64)
+#     at parseMultiplicative (file:///tmp/eval31/src/modules/evaluate/operators.js:241:21)
+#     at parseAdditive (file:///tmp/eval31/src/modules/evaluate/operators.js:232:26)
+#     at parseComparison (file:///tmp/eval31/src/modules/evaluate/operators.js:210:21)
+#     at parseAnd (file:///tmp/eval31/src/modules/evaluate/operators.js:199:21)
+#     at parseOr (file:///tmp/eval31/src/modules/evaluate/operators.js:188:21)
+#     at parseTernary (file:///tmp/eval31/src/modules/evaluate/operators.js:176:23)
+#     at parseAssignment (file:///tmp/eval31/src/modules/evaluate/operators.js:164:23)
+#     at parse (file:///tmp/eval31/src/modules/evaluate/operators.js:160:17)
+#     at safeParse (file:///tmp/eval31/src/modules/evaluate/operators.js:380:9)
+# Subtest: processOperators: nested math preflight prevents side effects
+ok 145 - processOperators: nested math preflight prevents side effects
+  ---
+  duration_ms: 5.187786
+  type: 'test'
+  ...
+# Subtest: processOperators: deferred param collection respects branch selection
+ok 146 - processOperators: deferred param collection respects branch selection
+  ---
+  duration_ms: 2.52945
+  type: 'test'
+  ...
+# Subtest: processOperatorsAsync: nested math preflight prevents side effects
+ok 147 - processOperatorsAsync: nested math preflight prevents side effects
+  ---
+  duration_ms: 1.161099
+  type: 'test'
+  ...
+# Subtest: processOperatorsAsync: deferred param collection respects branch selection
+ok 148 - processOperatorsAsync: deferred param collection respects branch selection
+  ---
+  duration_ms: 0.645352
+  type: 'test'
+  ...
+# Subtest: processOperators: incomplete outer math skips nested calls
+ok 149 - processOperators: incomplete outer math skips nested calls
+  ---
+  duration_ms: 1.217805
+  type: 'test'
+  ...
+# Subtest: processOperatorsAsync: incomplete outer math skips nested calls
+ok 150 - processOperatorsAsync: incomplete outer math skips nested calls
+  ---
+  duration_ms: 0.296016
+  type: 'test'
+  ...
+# Subtest: deferred async parameter collects one resolved value
+ok 151 - deferred async parameter collects one resolved value
+  ---
+  duration_ms: 3.698642
+  type: 'test'
+  ...
+# Subtest: evaluateSync: hybrid order calculation and assignment
+ok 152 - evaluateSync: hybrid order calculation and assignment
+  ---
+  duration_ms: 3.926135
+  type: 'test'
+  ...
+# Subtest: evaluateSync: structured call with inline argument
+ok 153 - evaluateSync: structured call with inline argument
+  ---
+  duration_ms: 0.447605
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: hybrid order calculation and assignment
+ok 154 - evaluateAsync: hybrid order calculation and assignment
+  ---
+  duration_ms: 1.268571
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: structured call with inline argument
+ok 155 - evaluateAsync: structured call with inline argument
+  ---
+  duration_ms: 1.153438
+  type: 'test'
+  ...
+# Subtest: getValue preserves native reference identity and literal values
+ok 156 - getValue preserves native reference identity and literal values
+  ---
+  duration_ms: 0.158769
+  type: 'test'
+  ...
+# Subtest: cached tokens never cache values or side effects
+ok 157 - cached tokens never cache values or side effects
+  ---
+  duration_ms: 6.447794
+  type: 'test'
+  ...
+# Subtest: nested operators preserve deepest then rightmost order
+ok 158 - nested operators preserve deepest then rightmost order
+  ---
+  duration_ms: 2.970375
+  type: 'test'
+  ...
+# Subtest: async nested operator and native result remain supported
+ok 159 - async nested operator and native result remain supported
+  ---
+  duration_ms: 0.973647
+  type: 'test'
+  ...
+# Subtest: operator whitespace and repeated identical calls preserve positions
+ok 160 - operator whitespace and repeated identical calls preserve positions
+  ---
+  duration_ms: 4.021939
+  type: 'test'
+  ...
+# Subtest: argument splitting preserves quoted commas and nested JSON
+ok 161 - argument splitting preserves quoted commas and nested JSON
+  ---
+  duration_ms: 0.686734
+  type: 'test'
+  ...
+# Subtest: excluded and unknown operators are restored
+ok 162 - excluded and unknown operators are restored
+  ---
+  duration_ms: 0.979866
+  type: 'test'
+  ...
+# Subtest: database-like filtering uses fresh record context
+ok 163 - database-like filtering uses fresh record context
+  ---
+  duration_ms: 49.265371
+  type: 'test'
+  ...
+# Subtest: argument boundaries preserve long JSON, escapes and empty fields
+ok 164 - argument boundaries preserve long JSON, escapes and empty fields
+  ---
+  duration_ms: 3.621176
+  type: 'test'
+  ...
+# Subtest: evaluateSync: interpolation contracts
+ok 165 - evaluateSync: interpolation contracts
+  ---
+  duration_ms: 10.716025
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: interpolation contracts
+ok 166 - evaluateAsync: interpolation contracts
+  ---
+  duration_ms: 6.342695
+  type: 'test'
+  ...
+# Subtest: processOperators: registry interpolation
+ok 167 - processOperators: registry interpolation
+  ---
+  duration_ms: 2.761501
+  type: 'test'
+  ...
+# Subtest: processOperatorsAsync: registry interpolation
+ok 168 - processOperatorsAsync: registry interpolation
+  ---
+  duration_ms: 0.55117
+  type: 'test'
+  ...
+# Subtest: direct sandbox and changing contexts
+ok 169 - direct sandbox and changing contexts
+  ---
+  duration_ms: 106.222335
+  type: 'test'
+  ...
+# Subtest: plain references preserve whitespace, missing values and literal results
+ok 170 - plain references preserve whitespace, missing values and literal results
+  ---
+  duration_ms: 1.915045
+  type: 'test'
+  ...
+# Subtest: plain references preserve right-to-left getter order and read once
+ok 171 - plain references preserve right-to-left getter order and read once
+  ---
+  duration_ms: 0.710951
+  type: 'test'
+  ...
+# Subtest: async references resume and preserve values
+ok 172 - async references resume and preserve values
+  ---
+  duration_ms: 0.881518
+  type: 'test'
+  ...
+# Subtest: repeated render contexts
+ok 173 - repeated render contexts
+  ---
+  duration_ms: 54.087216
+  type: 'test'
+  ...
+# Subtest: reference paths preserve root identity, numeric indexes and explicit undefined
+ok 174 - reference paths preserve root identity, numeric indexes and explicit undefined
+  ---
+  duration_ms: 1.336323
+  type: 'test'
+  ...
+# Subtest: mixed references and calls retain native values and literal surroundings
+ok 175 - mixed references and calls retain native values and literal surroundings
+  ---
+  duration_ms: 3.425351
+  type: 'test'
+  ...
+# Subtest: evaluateSync: shared method receiver across representations
+ok 176 - evaluateSync: shared method receiver across representations
+  ---
+  duration_ms: 3.275715
+  type: 'test'
+  ...
+# Subtest: evaluateSync: native references and nested assignment
+ok 177 - evaluateSync: native references and nested assignment
+  ---
+  duration_ms: 0.72317
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: shared method receiver across representations
+ok 178 - evaluateAsync: shared method receiver across representations
+  ---
+  duration_ms: 1.445237
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: native references and nested assignment
+ok 179 - evaluateAsync: native references and nested assignment
+  ---
+  duration_ms: 0.356827
+  type: 'test'
+  ...
+# Subtest: string parser retains projected reads and method receivers
+ok 180 - string parser retains projected reads and method receivers
+  ---
+  duration_ms: 0.794737
+  type: 'test'
+  ...
+# Subtest: structured constructors preserve native instances
+ok 181 - structured constructors preserve native instances
+  ---
+  duration_ms: 0.400583
+  type: 'test'
+  ...
+# Subtest: backtick values preserve nullish and async registry references
+ok 182 - backtick values preserve nullish and async registry references
+  ---
+  duration_ms: 2.447447
+  type: 'test'
+  ...
+# Subtest: shared operators retain their argument semantics
+ok 183 - shared operators retain their argument semantics
+  ---
+  duration_ms: 0.858243
+  type: 'test'
+  ...
+# Subtest: evaluateSync: literal and executable array entries
+ok 184 - evaluateSync: literal and executable array entries
+  ---
+  duration_ms: 2.347196
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: literal and executable array entries
+ok 185 - evaluateAsync: literal and executable array entries
+  ---
+  duration_ms: 0.748007
+  type: 'test'
+  ...
+# Subtest: evaluateSync: scalar operator arguments retain values
+ok 186 - evaluateSync: scalar operator arguments retain values
+  ---
+  duration_ms: 2.19712
+  type: 'test'
+  ...
+# Subtest: evaluateSync: nested argument bindings remain isolated
+ok 187 - evaluateSync: nested argument bindings remain isolated
+  ---
+  duration_ms: 1.455813
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: scalar operator arguments retain values
+ok 188 - evaluateAsync: scalar operator arguments retain values
+  ---
+  duration_ms: 2.4564
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: nested argument bindings remain isolated
+ok 189 - evaluateAsync: nested argument bindings remain isolated
+  ---
+  duration_ms: 0.363637
+  type: 'test'
+  ...
+# Subtest: evaluateSync: mixed object resolves method once and preserves receiver
+ok 190 - evaluateSync: mixed object resolves method once and preserves receiver
+  ---
+  duration_ms: 1.874465
+  type: 'test'
+  ...
+# Subtest: evaluateSync: mixed object assignment and nested argument scope
+ok 191 - evaluateSync: mixed object assignment and nested argument scope
+  ---
+  duration_ms: 0.616048
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: mixed object resolves method once and preserves receiver
+ok 192 - evaluateAsync: mixed object resolves method once and preserves receiver
+  ---
+  duration_ms: 0.634136
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: mixed object assignment and nested argument scope
+ok 193 - evaluateAsync: mixed object assignment and nested argument scope
+  ---
+  duration_ms: 0.35188
+  type: 'test'
+  ...
+# Subtest: evaluateSync: literal arguments preserve text and expression exceptions
+ok 194 - evaluateSync: literal arguments preserve text and expression exceptions
+  ---
+  duration_ms: 2.630073
+  type: 'test'
+  ...
+# Subtest: evaluateSync: nested registry remains a native independent Map
+ok 195 - evaluateSync: nested registry remains a native independent Map
+  ---
+  duration_ms: 0.80983
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: literal arguments preserve text and expression exceptions
+ok 196 - evaluateAsync: literal arguments preserve text and expression exceptions
+  ---
+  duration_ms: 1.694883
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: nested registry remains a native independent Map
+ok 197 - evaluateAsync: nested registry remains a native independent Map
+  ---
+  duration_ms: 0.185139
+  type: 'test'
+  ...
+# Subtest: evaluateSync: literal loop bodies preserve iteration and empty results
+ok 198 - evaluateSync: literal loop bodies preserve iteration and empty results
+  ---
+  duration_ms: 2.038281
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: literal loop bodies preserve iteration and empty results
+ok 199 - evaluateAsync: literal loop bodies preserve iteration and empty results
+  ---
+  duration_ms: 1.416224
+  type: 'test'
+  ...
+# Subtest: async iterable literal body consumes all values and propagates errors
+ok 200 - async iterable literal body consumes all values and propagates errors
+  ---
+  duration_ms: 1.319568
+  type: 'test'
+  ...
+# Subtest: evaluateSync: reserved data values and dynamic keys retain classification
+ok 201 - evaluateSync: reserved data values and dynamic keys retain classification
+  ---
+  duration_ms: 1.842335
+  type: 'test'
+  ...
+# Subtest: evaluateSync: loop key ordering and malformed pairs
+ok 202 - evaluateSync: loop key ordering and malformed pairs
+  ---
+  duration_ms: 0.592733
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: reserved data values and dynamic keys retain classification
+ok 203 - evaluateAsync: reserved data values and dynamic keys retain classification
+  ---
+  duration_ms: 0.604671
+  type: 'test'
+  ...
+# Subtest: evaluateAsync: loop key ordering and malformed pairs
+ok 204 - evaluateAsync: loop key ordering and malformed pairs
+  ---
+  duration_ms: 0.688046
+  type: 'test'
+  ...
+1..204
+# tests 204
+# suites 0
+# pass 203
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1119.723736

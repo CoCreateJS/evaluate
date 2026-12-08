@@ -1,20 +1,16 @@
 {
   "name": "@cocreate/evaluate",
   "version": "2.0.0",
-  "description": "JavaScript and Node.js evaluator for CoCreate's declarative AST, executing structured values, expressions, control flow, and explicitly supplied operations across client and server runtimes.",
+  "description": "CoCreate's declarative abstract syntax tree evaluator for client and server applications.",
   "keywords": [
-    "javascript",
-    "nodejs",
+    "cocreate",
     "ast",
     "abstract-syntax-tree",
     "evaluator",
     "declarative",
     "workflow",
-    "runtime",
-    "sandbox",
     "client",
-    "server",
-    "cocreatejs"
+    "server"
   ],
   "publishConfig": {
     "access": "public"
@@ -28,7 +24,8 @@
       "deno": "./src/server.js",
       "browser": "./src/client.js",
       "default": "./src/server.js"
-    }
+    },
+    "./mathematics": "./src/modules/helpers/mathematics.js"
   },
   "files": [
     "src/",

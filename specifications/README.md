@@ -7,3 +7,5 @@ These documents describe the current implementation of the declarative execution
 - [Architecture](architecture.md): environment boundaries, shared execution and parser implementation.
 
 The implementation is a development integration candidate. The specifications do not certify security isolation or production readiness.
+
+- [Mathematical capabilities](mathematics.md)

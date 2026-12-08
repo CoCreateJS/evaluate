@@ -1,3 +1,4 @@
+import { Statistics, Vector, Spatial, Density } from "../helpers/mathematics.js";
 import { ObjectId } from "../helpers/ObjectId.js";
 import { uid, uuid } from "../helpers/uuid.js";
 import { encodeContent, decodeContent, getContentType, getExtension, getExtensions, isTextContentType } from "../helpers/file/index.js";
@@ -23,6 +24,10 @@ function numericValue(value) {
 
 const sharedGlobals = {
     $Math: Math,
+    $Statistics: Statistics,
+    $Vector: Vector,
+    $Spatial: Spatial,
+    $Density: Density,
     $Number: Number,
     $String: String,
     $Boolean: Boolean,

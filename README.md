@@ -27,11 +27,6 @@ await evaluateAsync({
 });
 ```
 
-Use `scope` for values local to one evaluation. Local scope roots can shadow
-payload-derived roots while `$payload` continues to reference the original
-envelope. Registered globals, trusted server roots and reserved `$payload`,
-`$data` and `$execute` roots keep their precedence.
-
 ## Package entry points
 
 Node.js selects the server entry, and browser bundlers select the client entry
@@ -67,7 +62,7 @@ The operation is `payload.execute`. Its data root is
 | `init(server)` (Node.js) | Bind the trusted server context as the default `$server` root. |
 | `evaluateSync(options)` | Evaluate an AST synchronously. |
 | `evaluateAsync(options)` | Evaluate an AST and await asynchronous operations. |
-| `evaluateAST(options)` | Async evaluator alias accepting `node`, `executeAST`, `payload`, `sandbox`, and `scope`. |
+| `evaluateAST(options)` | Async evaluator alias accepting `node`, `executeAST`, `payload`, and `sandbox`. |
 | `resolveExecution(payload)` | Resolve `payload.execute`. |
 | `registerASTGlobals(globals)` | Register additional named roots in the active evaluator scope. |
 | `processOperators(element, value, ...)` | Resolve CoCreate operator expressions synchronously. |
@@ -76,9 +71,9 @@ The operation is `payload.execute`. Its data root is
 | `isomorphicSandbox` | Shared base scope for browser and server environments. |
 
 Both evaluators accept an options object with `executeAST`, optional `payload`,
-`node`, `sandbox`, and `scope` fields. Evaluate derives its data root from the
-payload; `scope` supplies evaluation-local values that may shadow payload-derived
-roots without replacing registered or reserved roots. See the [API specification](specifications/api.md)
+`node`, and `sandbox` fields. Evaluate derives its data root from the payload;
+the sandbox adds extra values and functions without replacing payload or default
+roots. See the [API specification](specifications/api.md)
 and [architecture](specifications/architecture.md) for details.
 
 ## Syntax and capabilities
@@ -329,3 +324,36 @@ and [architecture](specifications/architecture.md).
 ## Specifications and development
 
 See the [specification index](specifications/README.md) for the language, API and architecture contracts. Run `npm test` after installing dependencies. Maintainers regenerate the expression parsers with `node scripts/generate-expression-parser.mjs` and verify them with the `--check` flag. The development archive contains the generator and test evidence; these are not included in the published package file list.
+
+## Mathematical operators (V28 development)
+
+Shared `$Statistics`, `$Vector` and `$Spatial` namespaces expose pure numerical helpers. For native result types use structured calls, e.g. `{ "$Vector.dot": ["$a", "$b"] }`; string calls can interpolate their results into text. Statistics accepts finite numeric arrays or typed arrays; variance defaults to population variance (second argument `true` selects sample variance). Weighted operations accept parallel nonnegative weights. Vector methods are add, subtract, scale, dot, magnitude, normalize, euclidean, manhattan, cosineSimilarity, cosineDistance and centroid (optional weights). Spatial methods are radians, degrees, distance and centroid (optional weights); points accept `{latitude, longitude}`, `{lat, lng}`, `{lat, lon}`, GeoJSON `[longitude, latitude]` arrays and GeoJSON Point objects in degrees; distance defaults to meters with spherical radius 6371008.8. Empty means, zero-weight means and undefined directions return null. Invalid dimensions and nonfinite input throw in direct helpers. These are development APIs; extreme-value precision and evaluator error propagation require further validation.
+
+### Neighborhood analysis and streaming accumulation
+
+`$Density.neighborhood` accepts a points array and an options object with required nonnegative `radius`, optional `metric` (`euclidean`, `manhattan`, `cosine`, `spherical`), parallel nonnegative `weights`, and positive integer `minPoints` (default 1). Spherical radii are meters. Each point includes itself in its neighborhood; radius is inclusive. Results contain `index`, `count`, `weight`, and `core` (count meets threshold). `$Density.peak` returns the highest-weight core point, breaking ties by input order, or null. This is neighborhood mass, not area-normalized density or full clustering. Exact analysis takes quadratic pair comparisons and linear auxiliary memory.
+
+```json
+{"$Density.peak":["$points",{"radius":100000,"metric":"spherical","minPoints":3}]}
+```
+
+Pure helpers can be imported without initializing Evaluate:
+
+```js
+import { Spatial, Density, createCentroidAccumulator } from '@cocreate/evaluate/mathematics';
+const accumulator = createCentroidAccumulator('spherical');
+accumulator.add({latitude: 10, longitude: 20}, 3);
+const result = accumulator.result();
+```
+
+The accumulator retains only dimension-sized sums and returns count, totalWeight and centroid. It is request-local; DB lifecycle integration is not yet implemented. The default geometry is Euclidean. Invalid inputs throw in direct helpers.
+
+### Density clustering (V30)
+
+`$Density.cluster` accepts the same points and options as `neighborhood` and returns `{labels, count}`. Labels are zero-based cluster IDs; `-1` denotes noise. DBSCAN expands connected core points and attaches reachable border points. Ambiguous border assignments follow input order. Weights affect neighborhood mass, not the `minPoints` core threshold. Exact clustering uses quadratic distance work and linear auxiliary storage; it is not indexed retrieval.
+
+```json
+{"$Density.cluster":["$points",{"radius":100000,"metric":"spherical","minPoints":3}]}
+```
+
+Streaming centroid accumulation reuses two buffers while preserving state on invalid input. DB integration is not implemented here: a future request-local traversal can feed matching documents to an accumulator and finalize after the intended selection scope, respecting the selected page or explicit unlimited query.
