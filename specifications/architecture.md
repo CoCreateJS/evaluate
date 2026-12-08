@@ -24,7 +24,7 @@ Maintainers run `node scripts/generate-expression-parser.mjs` after editing the 
 
 ## Scope and environment
 
-The browser and server entries share the evaluator and shared globals. Browser roots expose DOM and browser APIs; server roots include enabled Node built-ins and KMS. Server initialization registers `$server`; normalized request scopes also expose service wrappers and request context. The async evaluator recognizes workflow definitions with a string name, actions and a `workflow.` execution prefix; actions run sequentially and the workflow returns the payload. This server-specific path requires initialized services.
+The browser and server entries share the evaluator and shared globals. Browser roots expose DOM and browser APIs; server roots include enabled Node built-ins. Server initialization registers `$server` and evaluation reads `$kms` from `server.kms`; normalized request scopes also expose service wrappers and request context. The async evaluator recognizes workflow definitions with a string name, actions and a `workflow.` execution prefix; actions run sequentially and the workflow returns the payload. This server-specific path requires initialized services.
 
 Structured functions and loops create local bindings; async arrays may run concurrently except in sequential contexts such as function and loop bodies. Native methods retain their receiver in supported invocation forms.
 

@@ -133,6 +133,7 @@ function createServerEvaluationRoots(payload = {}) {
         ? { execute: request => server.api.send(request, context) }
         : undefined;
 
+    const kms = server.kms;
     return {
         server,
         $server: server,
@@ -144,8 +145,8 @@ function createServerEvaluationRoots(payload = {}) {
         $socket: socket,
         api,
         $api: api,
-        kms: server.kms ?? baseSandboxScope.$kms,
-        $kms: server.kms ?? baseSandboxScope.$kms,
+        kms: kms,
+        $kms: kms,
         fetch: (...args) => globalThis.fetch(...args),
         URL: globalThis.URL,
         request: payload.request,

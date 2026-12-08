@@ -289,7 +289,8 @@ helpers remain available.
 
 Import `evaluateSync` or `evaluateAsync` from `@cocreate/evaluate` in Node to register the
 server scope. It adds `$crypto`, `$fs`, `$buffer`, `$Buffer`, `$util`, `$process`,
-and the other enabled public top-level Node modules, plus the KMS `$kms` namespace.
+and the other enabled public top-level Node modules. After calling `init(server)`,
+`$kms` resolves to the KMS service at `server.kms`, when provided.
 Native modules load on access using Node's
 [`process.getBuiltinModule`](https://nodejs.org/api/process.html#processgetbuiltinmoduleid).
 The explicit list is in `src/modules/evaluate/serverGlobals.js`; unsupported entries

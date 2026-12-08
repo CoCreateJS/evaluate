@@ -5,7 +5,7 @@ import { getBuiltinModule } from "node:process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { evaluateSync, evaluateAsync, processOperators } from "../src/server.js";
+import { evaluateSync, evaluateAsync, init, processOperators } from "../src/server.js";
 import { serverModules } from "../src/modules/evaluate/serverGlobals.js";
 import { sharedGlobalsScope } from "../src/modules/evaluate/sharedGlobals.js";
 
@@ -29,7 +29,6 @@ test("server roots preserve native APIs and leave shared scope free of Node modu
     assert.equal(sharedGlobalsScope.$crypto, globalThis.crypto);
     assert.equal("$fs" in sharedGlobalsScope, false);
     assert.equal("$Buffer" in sharedGlobalsScope, false);
-    assert.equal(typeof evaluateSync({ executeAST: "$kms.generateKeyPair" }), "function");
 });
 
 for (const evaluate of [evaluateSync, evaluateAsync]) {
@@ -104,4 +103,13 @@ test("shared Web Crypto and byte encoders remain directly composable", async () 
     } });
     assert.equal(digest, hash);
     assert.equal(await evaluateAsync({ executeAST: { "$Promise.resolve": [42] } }), 42);
+});
+
+test("KMS comes from the initialized server", async () => {
+    const kms = { generateKeyPair: () => "server result" };
+    const evaluate = init({ kms });
+    assert.equal(evaluateSync({ executeAST: "$kms" }), kms);
+    assert.equal(await evaluate({ executeAST: { "$kms.generateKeyPair": [] } }), "server result");
+    init({});
+    assert.equal(evaluateSync({ executeAST: "$kms" }), undefined);
 });
