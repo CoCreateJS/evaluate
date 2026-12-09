@@ -1151,7 +1151,7 @@ function resolveOperator(element, operator, args, parent, params, objectRegistry
     let targetElements = element ? [element]
         : operator === "$" || operator === "$param" || globalOperatorNames.has(operator) ? [{}] : [];
     if (args && typeof args === "string") {
-        if (args.startsWith("__OBJ_") && objectRegistry.has(args) && /^__OBJ_\d+__$/.test(args)) {
+        if (!globalOperatorNames.has(operator) && args.startsWith("__OBJ_") && objectRegistry.has(args) && /^__OBJ_\d+__$/.test(args)) {
             let registeredVal = objectRegistry.get(args);
             targetElements = isList(registeredVal) ? Array.from(registeredVal) : [registeredVal];
         } else if (!customOperators.has(operator) && (operator === "$query")) {
