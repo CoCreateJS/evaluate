@@ -53,6 +53,6 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
-    "@cocreate/utils": "^2.0.3"
+    "@cocreate/utils": "^3.0.0"
   }
 }
