@@ -1,6 +1,6 @@
 {
   "name": "@cocreate/evaluate",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "JavaScript and Node.js evaluator for CoCreate's declarative AST, executing structured values, expressions, control flow, and explicitly supplied operations across client and server runtimes.",
   "keywords": [
     "javascript",
