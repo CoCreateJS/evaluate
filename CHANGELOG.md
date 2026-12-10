@@ -1,3 +1,11 @@
+## [2.0.1](https://github.com/CoCreateJS/evaluate/compare/v2.0.0...v2.0.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* normalize execute payloads ([fca1ca8](https://github.com/CoCreateJS/evaluate/commit/fca1ca8d375e3f91224a73a81ccfac29591e30fe))
+* update dependencies and release automation ([6f1ac52](https://github.com/CoCreateJS/evaluate/commit/6f1ac522e1c7744f761128df8869358b28ecf422))
+
 # [2.0.0](https://github.com/CoCreateJS/evaluate/compare/v1.0.0...v2.0.0) (2026-12-04)
 
 
