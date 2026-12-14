@@ -2,6 +2,13 @@ import { Statistics, Vector, Spatial, Density } from "../helpers/mathematics.js"
 import { ObjectId } from "../helpers/ObjectId.js";
 import { uid, uuid } from "../helpers/uuid.js";
 import { encodeContent, decodeContent, getContentType, getExtension, getExtensions, isTextContentType } from "../helpers/file/index.js";
+import {
+    documentSelector,
+    objectToSearchParams,
+    searchParamsToObject,
+    xmlToObject,
+    objectToXml
+} from "@cocreate/utils";
 
 function concatValues(values) {
     return values
@@ -35,6 +42,11 @@ const sharedGlobals = {
     $JSON: JSON,
     $Array: Array,
     $Object: Object,
+    $documentSelector: documentSelector,
+    $objectToSearchParams: objectToSearchParams,
+    $searchParamsToObject: searchParamsToObject,
+    $xmlToObject: xmlToObject,
+    $objectToXml: objectToXml,
     $encodeContent: encodeContent,
     $decodeContent: decodeContent,
     $getContentType: getContentType,
