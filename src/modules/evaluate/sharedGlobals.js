@@ -1,3 +1,4 @@
+import { xmlToObject, objectToXml } from "@cocreate/utils";
 import { Statistics, Vector, Spatial, Density } from "../helpers/mathematics.js";
 import { ObjectId } from "../helpers/ObjectId.js";
 import { uid, uuid } from "../helpers/uuid.js";
@@ -35,6 +36,8 @@ const sharedGlobals = {
     $JSON: JSON,
     $Array: Array,
     $Object: Object,
+    $xmlToObject: xmlToObject,
+    $objectToXml: objectToXml,
     $encodeContent: encodeContent,
     $decodeContent: decodeContent,
     $getContentType: getContentType,
