@@ -134,9 +134,6 @@ function createServerEvaluationRoots(payload = {}) {
         : undefined;
 
     const kms = server.kms;
-    const fetch = server.fetch
-        ? (...args) => server.fetch(...args)
-        : (...args) => globalThis.fetch(...args);
     return {
         server,
         $server: server,
@@ -150,8 +147,7 @@ function createServerEvaluationRoots(payload = {}) {
         $api: api,
         kms: kms,
         $kms: kms,
-        fetch,
-        $fetch: fetch,
+        fetch: (...args) => globalThis.fetch(...args),
         URL: globalThis.URL,
         request: payload.request,
         response: payload.response,

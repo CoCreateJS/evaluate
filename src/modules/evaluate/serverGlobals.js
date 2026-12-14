@@ -15,7 +15,7 @@ export const serverModules = [
     "diagnostics_channel", // Publish and subscribe to diagnostic events.
     "dns", // Resolve domain names and query DNS records.
     "events", // EventEmitter and event subscription utilities.
-    "ffi", // Call native libraries (experimental in current Node runtimes).
+    // "ffi", // Call native libraries; unavailable in the current Node 24 runtime.
     "fs", // Read, write, watch, and manage files and directories.
     "http", // HTTP/1 clients and servers.
     "http2", // HTTP/2 clients, servers, and multiplexed streams.
@@ -28,7 +28,6 @@ export const serverModules = [
     "perf_hooks", // Measure performance and observe timing events.
     "process", // Process arguments, environment, lifecycle, and resource usage.
     "querystring", // Parse and format URL query strings.
-    "quic", // Create QUIC transports (experimental in current Node runtimes).
     "readline", // Read text streams one line at a time.
     // "repl", // Interactive read-eval-print loop; not needed currently.
     "sea", // Access assets embedded in a Node single-executable application.
