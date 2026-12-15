@@ -2,6 +2,7 @@ import {
     evaluateSync as evaluateSyncBase,
     evaluateAsync as evaluateAsyncBase,
     registerASTGlobals,
+    setWorkflowServer,
     resolveExecution
 } from "./index.js";
 import { serverGlobalsScope, setServerGlobals } from "./serverGlobals.js";
@@ -18,7 +19,7 @@ export async function evaluateAsync(options) {
 }
 
 /**
- * Binds the trusted server context as the default `$server` evaluator root.
+ * Initializes server service operators and internal workflow execution.
  * @param {Object} server - The initialized server context.
  * @returns {typeof evaluateAsync} The server evaluator.
  */
@@ -27,7 +28,7 @@ export function init(server) {
         throw new TypeError("Evaluate.init requires a server context object");
     }
     setServerGlobals(server);
-    registerASTGlobals({ $server: server });
+    setWorkflowServer(server);
     return evaluateAsync;
 }
 
