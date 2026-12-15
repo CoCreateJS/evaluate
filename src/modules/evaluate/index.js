@@ -1,3 +1,4 @@
+import { getGlobalOperators } from "./globalOperators.js";
 import { getValueFromObject } from "../helpers/getValueFromObject.js";
 import { queryData } from "../helpers/dataQuery.js";
 import { queryElements } from "../helpers/queryElements.js";
@@ -20,14 +21,9 @@ let baseSandboxScope = isBrowser ? Object.setPrototypeOf(browserGlobalsScope, sh
 export function registerASTGlobals(globals) {
     const descriptors = Object.getOwnPropertyDescriptors(globals);
     Object.defineProperties(baseSandboxScope, descriptors);
-    for (const [name, descriptor] of Object.entries(descriptors)) {
+    for (const [name, operator] of getGlobalOperators(globals)) {
         globalOperatorNames.add(name);
-        customOperators.set(name, descriptor.get
-            ? function (...args) {
-                const value = descriptor.get.call(this);
-                return typeof value === "function" ? value.apply(this, args) : value;
-            }
-            : descriptor.value);
+        customOperators.set(name, operator);
     }
 }
 
