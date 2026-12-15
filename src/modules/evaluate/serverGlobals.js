@@ -1,3 +1,4 @@
+import { getGlobalScope } from "./globalOperators.js";
 import { getBuiltinModule } from "node:process";
 import { Buffer } from "node:buffer";
 
@@ -50,12 +51,12 @@ export const serverModules = [
 
 const node = {};
 
-export const serverGlobalsScope = {
-    $node: node,
-    $global: globalThis, // Node global object; also available as shared $globalThis.
-    $Buffer: Buffer, // Native binary buffer constructor.
-    $setImmediate: globalThis.setImmediate, // Schedule a callback for the check phase.
-    $clearImmediate: globalThis.clearImmediate // Cancel a scheduled immediate callback.
+const serverGlobals = {
+    node: node,
+    global: globalThis, // Node global object; also available as shared $globalThis.
+    Buffer: Buffer, // Native binary buffer constructor.
+    setImmediate: globalThis.setImmediate, // Schedule a callback for the check phase.
+    clearImmediate: globalThis.clearImmediate // Cancel a scheduled immediate callback.
 };
 
 for (const name of serverModules) {
@@ -71,3 +72,5 @@ for (const name of serverModules) {
         }
     });
 }
+
+export const serverGlobalsScope = getGlobalScope(serverGlobals);
