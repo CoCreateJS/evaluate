@@ -4,7 +4,7 @@ import {
     registerASTGlobals,
     resolveExecution
 } from "./index.js";
-import { serverGlobalsScope } from "./serverGlobals.js";
+import { serverGlobalsScope, setServerGlobals } from "./serverGlobals.js";
 
 registerASTGlobals(serverGlobalsScope);
 
@@ -26,6 +26,7 @@ export function init(server) {
     if (!server || typeof server !== "object") {
         throw new TypeError("Evaluate.init requires a server context object");
     }
+    setServerGlobals(server);
     registerASTGlobals({ $server: server });
     return evaluateAsync;
 }
