@@ -1,30 +1,21 @@
-import { getGlobalScope, getGlobalOperators } from "./globalOperators.js";
+import { registerOperators as registerDefinitions } from "./globalOperators.js";
 import { getValueFromObject, queryData } from "@cocreate/utils";
 import { queryElements } from "@cocreate/utils/queryElements";
-import { browserGlobalsScope } from "./browserGlobals.js";
-import { sharedGlobalsScope } from "./sharedGlobals.js";
 import {
     getValue,
     resolveReference,
     invokeStructured,
     setEvaluators,
     customOperators,
-    globalOperatorNames
+    globalOperatorNames,
+    baseSandboxScope,
+    isomorphicSandbox
 } from "./operators.js";
 
-const isBrowser = typeof window !== 'undefined';
-export const isomorphicSandbox = sharedGlobalsScope;
-let baseSandboxScope = isBrowser ? Object.setPrototypeOf(browserGlobalsScope, sharedGlobalsScope) : Object.create(sharedGlobalsScope);
+export { isomorphicSandbox };
 
-// Register environment roots without adding server imports to the browser graph.
-export function registerASTGlobals(globals) {
-    globals = getGlobalScope(globals);
-    const descriptors = Object.getOwnPropertyDescriptors(globals);
-    Object.defineProperties(baseSandboxScope, descriptors);
-    for (const [name, operator] of getGlobalOperators(globals)) {
-        globalOperatorNames.add(name);
-        customOperators.set(name, operator);
-    }
+export function registerOperators(definitions) {
+    registerDefinitions(definitions, baseSandboxScope, customOperators, globalOperatorNames);
 }
 
 let workflowServer;
