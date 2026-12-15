@@ -68,10 +68,8 @@ function normalizeEvaluationOptions(options = {}) {
     addRoots(payload);
     if (data !== payload) addRoots(data);
     // Per-evaluation locals shadow payload-derived names without replacing
-    // registered globals, trusted server roots, or the reserved payload roots.
+    // registered globals or the reserved payload roots.
     addRoots(localScope);
-    const serverRoots = createServerEvaluationRoots(payload || {});
-    for (const [key, value] of Object.entries(serverRoots)) setRoot(key, value);
 
     setRoot("payload", payload);
     setRoot("$payload", payload);
@@ -81,66 +79,6 @@ function normalizeEvaluationOptions(options = {}) {
     setRoot("$execute", execute);
 
     return { ...options, sandbox: scope };
-}
-
-function tenantService(target, organizationId, host) {
-    if (!target) return undefined;
-    return new Proxy(target, {
-        get(targetObject, property) {
-            const original = targetObject[property];
-            if (typeof original !== "function") return original;
-            return function (...args) {
-                const request = args[0] && typeof args[0] === "object"
-                    ? { ...args[0] }
-                    : {};
-                request.organizationId = organizationId ?? request.organizationId;
-                request.host = host ?? request.host;
-                if (args.length) args[0] = request;
-                else args.push(request);
-                return Reflect.apply(original, targetObject, args);
-            };
-        }
-    });
-}
-
-function createServerEvaluationRoots(payload = {}) {
-    const server = baseSandboxScope.$server;
-    if (!server || typeof server !== "object") return {};
-
-    const organizationId = payload.organizationId;
-    const host = payload.host;
-    const db = tenantService({ execute: request => server.db.execute(request) }, organizationId, host);
-    const socket = tenantService({ send: request => server.send(request) }, organizationId, host);
-    const context = {
-        payload,
-        event: payload.event,
-        ...(payload.request !== undefined ? { request: payload.request } : {}),
-        ...(payload.response !== undefined ? { response: payload.response } : {}),
-        header: payload.request?.headers ?? payload.header ?? {},
-        searchParams: payload.searchParams,
-        key: payload.key,
-        config: payload.config,
-        organization: payload.organization,
-        organizationId,
-        host,
-        db,
-        socket
-    };
-    const api = server.api?.send
-        ? { execute: request => server.api.send(request, context) }
-        : undefined;
-
-    const kms = server.kms;
-    return {
-        db,
-        $db: db,
-        socket,
-        $socket: socket,
-        api,
-        $api: api,
-        kms,
-        $kms: kms
-    };
 }
 
 function isWorkflowDefinition(options) {
