@@ -22,10 +22,10 @@ test("server registry accounts for public top-level modules and deliberate exclu
 
 test("server roots preserve native APIs and leave shared scope free of Node modules", () => {
     for (const name of ["crypto", "fs", "buffer", "util", "process", "path", "module"]) {
-        assert.equal(evaluateSync({ executeAST: `$${name}` }), getBuiltinModule(`node:${name}`));
+        assert.equal(evaluateSync({ executeAST: `$node.${name}` }), getBuiltinModule(`node:${name}`));
     }
     assert.equal(evaluateSync({ executeAST: "$Buffer" }), Buffer);
-    assert.equal(evaluateSync({ executeAST: "$crypto.webcrypto" }), globalThis.crypto);
+    assert.equal(evaluateSync({ executeAST: "$crypto" }), globalThis.crypto);
     assert.equal(sharedGlobalsScope.$crypto, globalThis.crypto);
     assert.equal("$fs" in sharedGlobalsScope, false);
     assert.equal("$Buffer" in sharedGlobalsScope, false);
@@ -34,7 +34,7 @@ test("server roots preserve native APIs and leave shared scope free of Node modu
 for (const evaluate of [evaluateSync, evaluateAsync]) {
     test(`${evaluate.name}: native objects can be created, chained, and exported`, async () => {
         const result = await evaluate({ executeAST: {
-            hash: { "$crypto.createHash": ["sha256"] },
+            hash: { "$node.crypto.createHash": ["sha256"] },
             updated: { "$hash.update": ["abc"] },
             $return: { "$updated.digest": ["hex"] }
         } });
@@ -46,10 +46,10 @@ for (const evaluate of [evaluateSync, evaluateAsync]) {
     });
 
     test(`${evaluate.name}: sandbox roots do not replace default globals`, async () => {
-        const crypto = { randomUUID: () => "supplied" };
-        assert.notEqual(await evaluate({ sandbox: { crypto }, executeAST: { "$crypto.randomUUID": [] } }), "supplied");
-        assert.notEqual(await evaluate({ sandbox: { $crypto: crypto }, executeAST: { "$crypto.randomUUID": [] } }), "supplied");
-        assert.equal(await evaluate({ executeAST: "$crypto" }), getBuiltinModule("node:crypto"));
+        const node = { crypto: { randomUUID: () => "supplied" } };
+        assert.notEqual(await evaluate({ sandbox: { node }, executeAST: { "$node.crypto.randomUUID": [] } }), "supplied");
+        assert.notEqual(await evaluate({ sandbox: { $node: node }, executeAST: { "$node.crypto.randomUUID": [] } }), "supplied");
+        assert.equal(await evaluate({ executeAST: "$node.crypto" }), getBuiltinModule("node:crypto"));
     });
 
     test(`${evaluate.name}: shared constructors and native method receivers work`, async () => {
@@ -66,13 +66,13 @@ for (const evaluate of [evaluateSync, evaluateAsync]) {
 }
 
 test("native server modules also resolve through the string operator engine", () => {
-    assert.equal(processOperators(null, "$($process.version)"), process.version);
-    assert.equal(evaluateSync({ executeAST: "$($process.version)" }), process.version);
+    assert.equal(processOperators(null, "$($node.process.version)"), process.version);
+    assert.equal(evaluateSync({ executeAST: "$($node.process.version)" }), process.version);
 });
 
 test("native util.promisify and crypto compose into async key generation", async () => {
     const result = await evaluateAsync({ executeAST: {
-        generate: { "$util.promisify": "$crypto.generateKeyPair" },
+        generate: { "$node.util.promisify": "$node.crypto.generateKeyPair" },
         pair: { "$generate": ["ed25519", {}] },
         publicKey: { "$pair.publicKey.export": { type: "spki", format: "pem" } },
         $return: "$publicKey"
@@ -85,8 +85,8 @@ test("native fs promise methods compose without dedicated AST helpers", async ()
     const pathname = join(directory, "value.txt");
     try {
         assert.equal(await evaluateAsync({ sandbox: { pathname }, executeAST: {
-            write: { "$fs.promises.writeFile": ["$pathname", "native bytes", "utf8"] },
-            $return: { "$fs.promises.readFile": ["$pathname", "utf8"] }
+            write: { "$node.fs.promises.writeFile": ["$pathname", "native bytes", "utf8"] },
+            $return: { "$node.fs.promises.readFile": ["$pathname", "utf8"] }
         } }), "native bytes");
     } finally {
         await rm(directory, { recursive: true, force: true });
@@ -97,7 +97,7 @@ test("shared Web Crypto and byte encoders remain directly composable", async () 
     const digest = await evaluateAsync({ executeAST: {
         encoder: { "$TextEncoder": [] },
         bytes: { "$encoder.encode": ["abc"] },
-        digest: { "$crypto.webcrypto.subtle.digest": ["SHA-256", "$bytes"] },
+        digest: { "$crypto.subtle.digest": ["SHA-256", "$bytes"] },
         buffer: { "$Buffer.from": "$digest" },
         $return: { "$buffer.toString": ["hex"] }
     } });

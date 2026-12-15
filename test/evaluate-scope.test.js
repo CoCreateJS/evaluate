@@ -77,7 +77,7 @@ test("explicit request and response scope survive when payload omits those roots
     assert.equal(result.request.rawBody.toString(), "original");
 });
 
-test("payload request and response roots remain authoritative over local scope", async () => {
+test("local scope overrides payload request and response roots", async () => {
     init({ db: { execute() {} }, send() {}, kms: {} });
     const payloadRequest = { id: "payload" };
     const payloadResponse = { id: "payload" };
@@ -87,14 +87,16 @@ test("payload request and response roots remain authoritative over local scope",
         scope: { request: { id: "scope" }, response: { id: "scope" } }
     });
 
-    assert.equal(result.request, payloadRequest);
-    assert.equal(result.response, payloadResponse);
+    assert.notEqual(result.request, payloadRequest);
+    assert.notEqual(result.response, payloadResponse);
+    assert.equal(result.request.id, "scope");
+    assert.equal(result.response.id, "scope");
 });
 
 test("requestUrl scope does not replace native Node URL globals", async () => {
     init({ db: { execute() {} }, send() {}, kms: {} });
     const result = await evaluateAsync({
-        executeAST: { urlModule: "$url", URLConstructor: "$URL" },
+        executeAST: { urlModule: "$node.url", URLConstructor: "$URL" },
         payload: {},
         scope: { requestUrl: new URL("https://tenant.example/") }
     });
