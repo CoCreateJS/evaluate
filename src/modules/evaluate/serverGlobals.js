@@ -1,4 +1,3 @@
-import { getGlobalScope } from "./globalOperators.js";
 import { getBuiltinModule } from "node:process";
 import { Buffer } from "node:buffer";
 
@@ -56,14 +55,14 @@ export function setServerGlobals(value) {
     server = value;
 }
 
-const serverGlobals = {
+export const serverGlobals = {
     node,
     get db() { return server?.db; },
     get socket() { return server?.socket; },
     get api() { return server?.api; },
     get kms() { return server?.kms; },
     global: globalThis, // Node global object; also available as shared $globalThis.
-    Buffer: Buffer, // Native binary buffer constructor.
+    Buffer, // Native binary buffer constructor.
     setImmediate: globalThis.setImmediate, // Schedule a callback for the check phase.
     clearImmediate: globalThis.clearImmediate // Cancel a scheduled immediate callback.
 };
@@ -82,4 +81,3 @@ for (const name of serverModules) {
     });
 }
 
-export const serverGlobalsScope = getGlobalScope(serverGlobals);
