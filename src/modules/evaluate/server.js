@@ -1,13 +1,13 @@
 import {
     evaluateSync as evaluateSyncBase,
     evaluateAsync as evaluateAsyncBase,
-    registerASTGlobals,
+    registerOperators,
     setWorkflowServer,
     resolveExecution
 } from "./index.js";
-import { serverGlobalsScope, setServerGlobals } from "./serverGlobals.js";
+import { serverGlobals, setServerGlobals } from "./serverGlobals.js";
 
-registerASTGlobals(serverGlobalsScope);
+registerOperators(serverGlobals);
 
 // Keep registration with the server entry when bundlers follow these exports.
 export function evaluateSync(options) {
