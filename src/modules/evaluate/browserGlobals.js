@@ -1,3 +1,4 @@
+import { getGlobalOperators } from "./globalOperators.js";
 import { queryElements, queryElementsAll } from "../helpers/queryElements.js";
 
 function getElement(context) {
@@ -104,14 +105,4 @@ const browserGlobals = {
 
 export const browserGlobalsScope = browserGlobals;
 
-export const browserGlobalOperators = new Map(
-    Object.entries(Object.getOwnPropertyDescriptors(browserGlobals)).map(([name, descriptor]) => [
-        name,
-        descriptor.get
-            ? function (...args) {
-                const value = descriptor.get.call(this);
-                return typeof value === "function" ? value.apply(this, args) : value;
-            }
-            : descriptor.value
-    ])
-);
+export const browserGlobalOperators = getGlobalOperators(browserGlobals);
