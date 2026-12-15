@@ -28,6 +28,12 @@ export function registerASTGlobals(globals) {
     }
 }
 
+let workflowServer;
+
+export function setWorkflowServer(server) {
+    workflowServer = server;
+}
+
 function resolveExecute(payload) {
     return payload?.execute;
 }
@@ -95,7 +101,7 @@ function isWorkflowDefinition(options) {
 async function executeWorkflowDefinition(definition, payload) {
     const organizationId = payload.organizationId;
     const host = payload.host;
-    const server = baseSandboxScope.$server;
+    const server = workflowServer;
 
     const workflow = {
         ...definition,
