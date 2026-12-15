@@ -1,4 +1,3 @@
-import { getGlobalScope, getGlobalOperators } from "./globalOperators.js";
 import { queryElements, queryElementsAll } from "@cocreate/utils/queryElements";
 
 function getElement(context) {
@@ -14,7 +13,7 @@ function setScopedValue(context, name, value) {
     });
 }
 
-const browserGlobals = {
+export const browserGlobals = {
     get window() { return typeof window !== "undefined" ? window : undefined; },
     set window(value) { setScopedValue(this, "$window", value); },
     get CoCreate() { return typeof window !== "undefined" ? window.CoCreate : undefined; },
@@ -102,7 +101,3 @@ const browserGlobals = {
 			: "";
 	}
 };
-
-export const browserGlobalsScope = getGlobalScope(browserGlobals);
-
-export const browserGlobalOperators = getGlobalOperators(browserGlobalsScope);
