@@ -1,4 +1,3 @@
-import { getGlobalScope, getGlobalOperators } from "./globalOperators.js";
 import { xmlToObject, objectToXml } from "@cocreate/utils";
 import {
     Statistics, Vector, Spatial, Density,
@@ -28,31 +27,31 @@ function numericValue(value) {
     return Number.isFinite(number) ? number : 0;
 }
 
-const sharedGlobals = {
-    Math: Math,
-    Statistics: Statistics,
-    Vector: Vector,
-    Spatial: Spatial,
-    Density: Density,
-    Number: Number,
-    String: String,
-    Boolean: Boolean,
-    Date: Date,
-    JSON: JSON,
-    Array: Array,
-    Object: Object,
-    xmlToObject: xmlToObject,
-    objectToXml: objectToXml,
-    encodeContent: encodeContent,
-    decodeContent: decodeContent,
-    getContentType: getContentType,
-    getExtension: getExtension,
-    getExtensions: getExtensions,
-    isTextContentType: isTextContentType,
-    parseInt: parseInt,
-    parseFloat: parseFloat,
-    encodeURIComponent: encodeURIComponent,
-    decodeURIComponent: decodeURIComponent,
+export const sharedGlobals = {
+    Math,
+    Statistics,
+    Vector,
+    Spatial,
+    Density,
+    Number,
+    String,
+    Boolean,
+    Date,
+    JSON,
+    Array,
+    Object,
+    xmlToObject,
+    objectToXml,
+    encodeContent,
+    decodeContent,
+    getContentType,
+    getExtension,
+    getExtensions,
+    isTextContentType,
+    parseInt,
+    parseFloat,
+    encodeURIComponent,
+    decodeURIComponent,
     throw: (message) => {
         throw new Error(String(message));
     },
@@ -103,8 +102,8 @@ const sharedGlobals = {
             ? concatValues(value)
             : String(value ?? ""),
     get object_id() { return ObjectId().toString(); },
-    uuid: uuid,
-    uid: uid,
+    uuid,
+    uid,
     randomColor: () => `hsla(${Math.floor(Math.random() * 360)}, 75%, 58%, 1)`,
     parse: (value = "") => {
         try {
@@ -147,7 +146,7 @@ const sharedGlobals = {
 };
 
 // Standard JavaScript and Web API roots shared by browsers and Node.
-// Getters preserve native objects and leave unavailable APIs undefined.
+// Resolve existing runtime APIs once, including unavailable APIs as undefined.
 const nativeGlobals = [
     "globalThis", "Function", "Promise", "RegExp", "Map", "Set", "WeakMap", "WeakSet", "WeakRef",
     "FinalizationRegistry", "Symbol", "BigInt", "Intl", "Reflect", "Proxy",
@@ -180,24 +179,8 @@ const nativeGlobalFunctions = new Set([
 ]);
 
 for (const name of nativeGlobals) {
-    const key = name;
-    Object.defineProperty(sharedGlobals, key, {
-        enumerable: true,
-        configurable: true,
-        get() {
-            const value = globalThis[name];
-            return typeof value === "function" && nativeGlobalFunctions.has(name)
-                ? value.bind(globalThis)
-                : value;
-        },
-        set(value) {
-            Object.defineProperty(this, key, {
-                value, writable: true, configurable: true, enumerable: true
-            });
-        }
-    });
+    const value = globalThis[name];
+    sharedGlobals[name] = typeof value === "function" && nativeGlobalFunctions.has(name)
+        ? value.bind(globalThis)
+        : value;
 }
-
-export const sharedGlobalsScope = getGlobalScope(sharedGlobals);
-
-export const sharedGlobalOperators = getGlobalOperators(sharedGlobalsScope);
