@@ -1360,9 +1360,9 @@ export function getValue(expression, { node, registry = new Map(), sandbox, asyn
             }
         }
     }
-    if (async) return processOperatorsAsync(node || null, expression, [], null, [], registry)
-        .then(value => unpackTokens(value, registry));
-    return unpackTokens(processOperators(node || null, expression, [], null, [], registry), registry);
+    return async
+        ? processOperatorsAsync(node || null, expression, [], null, [], registry)
+        : processOperators(node || null, expression, [], null, [], registry);
 }
 
 function isClassLike(func) {
