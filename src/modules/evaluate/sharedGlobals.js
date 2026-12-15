@@ -1,3 +1,4 @@
+import { getGlobalOperators } from "./globalOperators.js";
 import { xmlToObject, objectToXml } from "@cocreate/utils";
 import { Statistics, Vector, Spatial, Density } from "../helpers/mathematics.js";
 import { ObjectId } from "../helpers/ObjectId.js";
@@ -195,17 +196,4 @@ for (const name of nativeGlobals) {
 
 export const sharedGlobalsScope = sharedGlobals;
 
-export const sharedGlobalOperators = new Map(
-    Object.entries(Object.getOwnPropertyDescriptors(sharedGlobals))
-        .map(([name, descriptor]) => [
-            name,
-            descriptor.get
-                ? function (...args) {
-                    const value = descriptor.get.call(this);
-                    return typeof value === "function"
-                        ? value.apply(this, args)
-                        : value;
-                }
-                : descriptor.value
-        ])
-);
+export const sharedGlobalOperators = getGlobalOperators(sharedGlobals);
