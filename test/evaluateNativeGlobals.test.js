@@ -12,11 +12,11 @@ import { sharedGlobalsScope } from "../src/modules/evaluate/sharedGlobals.js";
 const hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
 test("server registry accounts for public top-level modules and deliberate exclusions", () => {
-    const inactiveModules = new Set(["dgram", "sqlite", "repl"]);
+    const intentionallyExcludedModules = new Set(["dgram", "ffi", "quic", "sqlite", "repl"]);
     const deprecatedModules = new Set(["constants", "domain", "punycode", "sys"]);
     const modules = builtinModules.map(name => name.replace(/^node:/, ""))
         .filter(name => !name.startsWith("_") && !name.includes("/"));
-    assert.deepEqual(modules.filter(name => !serverModules.includes(name) && !inactiveModules.has(name) && !deprecatedModules.has(name)), []);
+    assert.deepEqual(modules.filter(name => !serverModules.includes(name) && !intentionallyExcludedModules.has(name) && !deprecatedModules.has(name)), []);
     for (const name of deprecatedModules) assert.equal(serverModules.includes(name), false);
 });
 

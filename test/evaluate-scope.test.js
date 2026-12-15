@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { evaluateAST, evaluateAsync, evaluateSync } from "../src/server.js";
+import { evaluateAST, evaluateAsync, evaluateSync, init } from "../src/server.js";
 
 const records = [{ name: "Ada" }, { name: "Grace" }];
 const payload = {
@@ -54,4 +54,51 @@ test("scope leaves existing sandbox, payload, and derived-data precedence unchan
     });
 
     assert.equal(result, "Derived");
+});
+
+test("explicit request and response scope survive when payload omits those roots", async () => {
+    init({ db: { execute() {} }, send() {}, kms: {} });
+    const request = { rawBody: Buffer.from("original") };
+    const response = { writableEnded: false };
+    const requestUrl = new URL("https://tenant.example/webhooks/provider");
+    const result = await evaluateAsync({
+        executeAST: {
+            request: "$request",
+            response: "$response",
+            requestUrl: "$requestUrl"
+        },
+        payload: { organizationId: "tenant", host: "tenant.example" },
+        scope: { request, response, requestUrl }
+    });
+
+    assert.equal(result.request, request);
+    assert.equal(result.response, response);
+    assert.equal(result.requestUrl, requestUrl);
+    assert.equal(result.request.rawBody.toString(), "original");
+});
+
+test("payload request and response roots remain authoritative over local scope", async () => {
+    init({ db: { execute() {} }, send() {}, kms: {} });
+    const payloadRequest = { id: "payload" };
+    const payloadResponse = { id: "payload" };
+    const result = await evaluateAsync({
+        executeAST: { request: "$request", response: "$response" },
+        payload: { request: payloadRequest, response: payloadResponse },
+        scope: { request: { id: "scope" }, response: { id: "scope" } }
+    });
+
+    assert.equal(result.request, payloadRequest);
+    assert.equal(result.response, payloadResponse);
+});
+
+test("requestUrl scope does not replace native Node URL globals", async () => {
+    init({ db: { execute() {} }, send() {}, kms: {} });
+    const result = await evaluateAsync({
+        executeAST: { urlModule: "$url", URLConstructor: "$URL" },
+        payload: {},
+        scope: { requestUrl: new URL("https://tenant.example/") }
+    });
+
+    assert.equal(result.urlModule.URL, URL);
+    assert.equal(result.URLConstructor, URL);
 });
