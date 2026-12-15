@@ -1,4 +1,4 @@
-import { getGlobalOperators } from "./globalOperators.js";
+import { getGlobalScope, getGlobalOperators } from "./globalOperators.js";
 import { getValueFromObject } from "../helpers/getValueFromObject.js";
 import { queryData } from "../helpers/dataQuery.js";
 import { queryElements } from "../helpers/queryElements.js";
@@ -19,6 +19,7 @@ let baseSandboxScope = isBrowser ? Object.setPrototypeOf(browserGlobalsScope, sh
 
 // Register environment roots without adding server imports to the browser graph.
 export function registerASTGlobals(globals) {
+    globals = getGlobalScope(globals);
     const descriptors = Object.getOwnPropertyDescriptors(globals);
     Object.defineProperties(baseSandboxScope, descriptors);
     for (const [name, operator] of getGlobalOperators(globals)) {
