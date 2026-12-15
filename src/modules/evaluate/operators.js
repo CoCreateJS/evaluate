@@ -1073,19 +1073,12 @@ function processValues(elements, operator, args, parent, objectRegistry) {
             });
         }
 
-        let resolvedArgs;
-        if (originalWasArray || preparedArgs.length > 1) {
-            resolvedArgs = preparedArgs;
-        } else if (preparedArgs.length === 1) {
-            resolvedArgs = preparedArgs[0];
-        } else {
-            resolvedArgs = undefined;
-        }
-
         if (typeof rawValue === "function") {
             try {
                 let execCtx = { element: el, registry: objectRegistry };
-                const callArgs = resolvedArgs === undefined ? [] : argumentList(resolvedArgs);
+                const callArgs = !originalWasArray && preparedArgs.length === 1
+                    ? preparedArgs[0] === undefined ? [] : Array.isArray(preparedArgs[0]) ? preparedArgs[0] : preparedArgs
+                    : preparedArgs;
                 rawValue = invoke(rawValue, execCtx, callArgs, isConstructor(rawValue, propName));
             } catch (err) {
                 console.warn(`Operator Engine: Failed to execute method or operator "${operator}"`, err);
@@ -1093,7 +1086,7 @@ function processValues(elements, operator, args, parent, objectRegistry) {
             }
         } else if (hasArgs && propName) {
             try {
-                el[propName] = resolvedArgs;
+                el[propName] = originalWasArray || preparedArgs.length > 1 ? preparedArgs : preparedArgs[0];
                 rawValue = el[propName];
             } catch (err) {
                 console.warn(`Operator Engine: Failed to assign property "${propName}"`, err);
