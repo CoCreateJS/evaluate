@@ -1,4 +1,4 @@
-import { getGlobalOperators } from "./globalOperators.js";
+import { getGlobalScope, getGlobalOperators } from "./globalOperators.js";
 import { xmlToObject, objectToXml } from "@cocreate/utils";
 import { Statistics, Vector, Spatial, Density } from "../helpers/mathematics.js";
 import { ObjectId } from "../helpers/ObjectId.js";
@@ -25,34 +25,34 @@ function numericValue(value) {
 }
 
 const sharedGlobals = {
-    $Math: Math,
-    $Statistics: Statistics,
-    $Vector: Vector,
-    $Spatial: Spatial,
-    $Density: Density,
-    $Number: Number,
-    $String: String,
-    $Boolean: Boolean,
-    $Date: Date,
-    $JSON: JSON,
-    $Array: Array,
-    $Object: Object,
-    $xmlToObject: xmlToObject,
-    $objectToXml: objectToXml,
-    $encodeContent: encodeContent,
-    $decodeContent: decodeContent,
-    $getContentType: getContentType,
-    $getExtension: getExtension,
-    $getExtensions: getExtensions,
-    $isTextContentType: isTextContentType,
-    $parseInt: parseInt,
-    $parseFloat: parseFloat,
-    $encodeURIComponent: encodeURIComponent,
-    $decodeURIComponent: decodeURIComponent,
-    $throw: (message) => {
+    Math: Math,
+    Statistics: Statistics,
+    Vector: Vector,
+    Spatial: Spatial,
+    Density: Density,
+    Number: Number,
+    String: String,
+    Boolean: Boolean,
+    Date: Date,
+    JSON: JSON,
+    Array: Array,
+    Object: Object,
+    xmlToObject: xmlToObject,
+    objectToXml: objectToXml,
+    encodeContent: encodeContent,
+    decodeContent: decodeContent,
+    getContentType: getContentType,
+    getExtension: getExtension,
+    getExtensions: getExtensions,
+    isTextContentType: isTextContentType,
+    parseInt: parseInt,
+    parseFloat: parseFloat,
+    encodeURIComponent: encodeURIComponent,
+    decodeURIComponent: decodeURIComponent,
+    throw: (message) => {
         throw new Error(String(message));
     },
-    $error: function (error) {
+    error: function (error) {
         const registry = this?.registry;
         const payload = registry?.get?.("payload") ?? registry?.get?.("$payload");
         if (!payload || typeof payload !== "object") return;
@@ -66,19 +66,19 @@ const sharedGlobals = {
 
         return payload.error;
     },
-    $btoa: (str) => {
+    btoa: (str) => {
         if (typeof btoa === "function") return btoa(String(str));
         return Buffer.from(String(str)).toString("base64");
     },
-    $atob: (b64) => {
+    atob: (b64) => {
         if (typeof atob === "function") return atob(b64);
         return Buffer.from(String(b64), "base64").toString("utf-8");
     },
-    $true: () => true,
-    $false: () => false,
-    $null: () => null,
-    $undefined: () => undefined,
-    $numberFormat: function (...args) {
+    true: () => true,
+    false: () => false,
+    null: () => null,
+    undefined: () => undefined,
+    numberFormat: function (...args) {
         const locale = args[0] || undefined;
         const options = args[1] || {};
         const numCandidate = args[2] !== undefined ? args[2] : args[0];
@@ -86,30 +86,30 @@ const sharedGlobals = {
         if (isNaN(number)) return String(numCandidate ?? "");
         return new Intl.NumberFormat(locale, options).format(number);
     },
-    $add: (...values) =>
+    add: (...values) =>
         values.flat(Infinity).reduce((sum, item) => sum + numericValue(item), 0),
-    $multiply: (...values) =>
+    multiply: (...values) =>
         values.flat(Infinity).reduce((product, item) => product * numericValue(item), 1),
-    $round: (value, precision = 0) => {
+    round: (value, precision = 0) => {
         const factor = 10 ** Number(precision);
         return Math.round((numericValue(value) + Number.EPSILON) * factor) / factor;
     },
-    $concat: (value) =>
+    concat: (value) =>
         Array.isArray(value)
             ? concatValues(value)
             : String(value ?? ""),
-    get $object_id() { return ObjectId().toString(); },
-    $uuid: () => uuid(),
-    $uid: (length) => uid(length),
-    $randomColor: () => `hsla(${Math.floor(Math.random() * 360)}, 75%, 58%, 1)`,
-    $parse: (value = "") => {
+    get object_id() { return ObjectId().toString(); },
+    uuid: () => uuid(),
+    uid: (length) => uid(length),
+    randomColor: () => `hsla(${Math.floor(Math.random() * 360)}, 75%, 58%, 1)`,
+    parse: (value = "") => {
         try {
             return JSON.parse(value);
         } catch {
             return value;
         }
     },
-    $await: {
+    await: {
         all: async (promises) => {
             if (promises && typeof promises === "object" && !Array.isArray(promises)) {
                 const keys = Object.keys(promises);
@@ -176,7 +176,7 @@ const nativeGlobalFunctions = new Set([
 ]);
 
 for (const name of nativeGlobals) {
-    const key = `$${name}`;
+    const key = name;
     Object.defineProperty(sharedGlobals, key, {
         enumerable: true,
         configurable: true,
@@ -194,6 +194,6 @@ for (const name of nativeGlobals) {
     });
 }
 
-export const sharedGlobalsScope = sharedGlobals;
+export const sharedGlobalsScope = getGlobalScope(sharedGlobals);
 
-export const sharedGlobalOperators = getGlobalOperators(sharedGlobals);
+export const sharedGlobalOperators = getGlobalOperators(sharedGlobalsScope);
