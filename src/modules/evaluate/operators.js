@@ -988,8 +988,7 @@ function splitArguments(args) {
 
 function processValues(elements, operator, args, parent, objectRegistry) {
     let parsedArgs;
-    const hasCustomOperator = customOperators.has(operator);
-    let customOp = customOperators.get(operator);
+    const { found: hasCustomOperator, value: customOp } = resolveRoot(operator, undefined, undefined, true);
     let results = [];
     let hasValidProperty = hasCustomOperator;
     const preserveNullish = operator === "$undefined" || operator === "$null";
@@ -1317,6 +1316,17 @@ async function resumeOperators(element, result, exclude, parent, objectRegistry,
     return parent ? result : unpackTokens(result, objectRegistry);
 }
 
+function resolveRoot(root, registry, sandbox, operation) {
+    const bare = root.startsWith("$") ? root.slice(1) : root;
+    if (registry?.has(root)) return { found: true, value: registry.get(root) };
+    if (registry?.has(bare)) return { found: true, value: registry.get(bare) };
+    if (sandbox && root in Object(sandbox)) return { found: true, value: sandbox[root] };
+    if (sandbox && bare in Object(sandbox)) return { found: true, value: sandbox[bare] };
+    if (operation && customOperators.has(root)) return { found: true, value: customOperators.get(root) };
+    if (operation && customOperators.has(bare)) return { found: true, value: customOperators.get(bare) };
+    return { found: false, value: undefined };
+}
+
 // Shared AST reference lookup. Operation keys may resolve registered operators
 // and missing assignment destinations; plain references do not.
 export function resolveReference(expression, registry, sandbox, operation = false) {
@@ -1325,15 +1335,8 @@ export function resolveReference(expression, registry, sandbox, operation = fals
     }
     const path = (expression.includes("[") ? expression.replace(/\[(\d+)\]/g, ".$1") : expression).split(".");
     const root = path.shift();
-    const bare = root.slice(1);
-    let value;
-    if (registry?.has(root)) value = registry.get(root);
-    else if (registry?.has(bare)) value = registry.get(bare);
-    else if (sandbox && root in Object(sandbox)) value = sandbox[root];
-    else if (sandbox && bare in Object(sandbox)) value = sandbox[bare];
-    else if (operation && customOperators.has(root)) value = customOperators.get(root);
-    else if (operation && customOperators.has(bare)) value = customOperators.get(bare);
-    else return { found: false, value: undefined };
+    const { found, value } = resolveRoot(root, registry, sandbox, operation);
+    if (!found) return { found, value };
     const assignmentScope = operation && path.length && value !== null &&
         (typeof value === "object" || typeof value === "function") ? { [root]: value } : undefined;
     const resolved = readPath(value, path);
