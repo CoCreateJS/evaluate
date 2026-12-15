@@ -48,7 +48,10 @@ export const serverModules = [
     "zlib" // Compress and decompress data, including gzip and Brotli.
 ];
 
+const node = {};
+
 export const serverGlobalsScope = {
+    $node: node,
     $global: globalThis, // Node global object; also available as shared $globalThis.
     $Buffer: Buffer, // Native binary buffer constructor.
     $setImmediate: globalThis.setImmediate, // Schedule a callback for the check phase.
@@ -56,8 +59,8 @@ export const serverGlobalsScope = {
 };
 
 for (const name of serverModules) {
-    const key = `$${name}`;
-    Object.defineProperty(serverGlobalsScope, key, {
+    const key = name;
+    Object.defineProperty(node, key, {
         enumerable: true,
         configurable: true,
         get() { return getBuiltinModule(`node:${name}`); },
