@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { evaluateSync, evaluateAsync, init, processOperators } from "../src/server.js";
 import { serverModules } from "../src/modules/evaluate/serverGlobals.js";
-import { sharedGlobalsScope } from "../src/modules/evaluate/sharedGlobals.js";
+import { isomorphicSandbox } from "../src/server.js";
 
 const hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
@@ -26,9 +26,9 @@ test("server roots preserve native APIs and leave shared scope free of Node modu
     }
     assert.equal(evaluateSync({ executeAST: "$Buffer" }), Buffer);
     assert.equal(evaluateSync({ executeAST: "$crypto" }), globalThis.crypto);
-    assert.equal(sharedGlobalsScope.$crypto, globalThis.crypto);
-    assert.equal("$fs" in sharedGlobalsScope, false);
-    assert.equal("$Buffer" in sharedGlobalsScope, false);
+    assert.equal(isomorphicSandbox.$crypto, globalThis.crypto);
+    assert.equal("$fs" in isomorphicSandbox, false);
+    assert.equal("$Buffer" in isomorphicSandbox, false);
 });
 
 for (const evaluate of [evaluateSync, evaluateAsync]) {
