@@ -132,37 +132,14 @@ function createServerEvaluationRoots(payload = {}) {
 
     const kms = server.kms;
     return {
-        server,
-        $server: server,
-        organizationId,
-        host,
         db,
         $db: db,
         socket,
         $socket: socket,
         api,
         $api: api,
-        kms: kms,
-        $kms: kms,
-        fetch: (...args) => globalThis.fetch(...args),
-        URL: globalThis.URL,
-        ...(payload.request !== undefined ? { request: payload.request } : {}),
-        ...(payload.response !== undefined ? { response: payload.response } : {}),
-        header: payload.request?.headers ?? payload.header ?? {},
-        searchParams: payload.searchParams,
-        key: payload.key,
-        config: payload.config,
-        $payload: payload,
-        $data: resolvePayloadData(payload, resolveExecute(payload)),
-        $event: payload.event,
-        ...(payload.request !== undefined ? { $request: payload.request } : {}),
-        ...(payload.response !== undefined ? { $response: payload.response } : {}),
-        $header: payload.request?.headers ?? payload.header ?? {},
-        $searchParams: payload.searchParams,
-        $key: payload.key,
-        $config: payload.config,
-        $organizationId: organizationId,
-        $host: host
+        kms,
+        $kms: kms
     };
 }
 
