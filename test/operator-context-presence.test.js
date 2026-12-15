@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluateSync, evaluateAsync, init, registerASTGlobals } from "../src/server.js";
+import { evaluateSync, evaluateAsync, init, registerASTGlobals, processOperators, processOperatorsAsync } from "../src/server.js";
 import { customOperators, globalOperatorNames } from "../src/modules/evaluate/operators.js";
 
 const fakeServer = {
@@ -89,3 +89,23 @@ for (const evaluate of [evaluateSync, evaluateAsync]) {
         }
     });
 }
+
+test("registered falsy and undefined operators remain distinct from missing operators", async () => {
+    registerASTGlobals({
+        $operatorPresenceUndefined: undefined,
+        $operatorPresenceReturnsUndefined: () => undefined,
+        $operatorPresenceFalse: false,
+        $operatorPresenceZero: 0,
+        $operatorPresenceEmpty: ""
+    });
+    for (const evaluate of [evaluateSync, evaluateAsync]) {
+        assert.equal(await evaluate({ executeAST: "$operatorPresenceUndefined()" }), undefined);
+        assert.equal(await evaluate({ executeAST: "$operatorPresenceReturnsUndefined()" }), undefined);
+        assert.equal(await evaluate({ executeAST: "$operatorPresenceFalse()" }), false);
+        assert.equal(await evaluate({ executeAST: "$operatorPresenceZero()" }), 0);
+        assert.equal(await evaluate({ executeAST: "$operatorPresenceEmpty()" }), "");
+        assert.equal(await evaluate({ executeAST: "$operatorPresenceMissing()" }), "$operatorPresenceMissing()");
+    }
+    assert.equal(processOperators(null, "$operatorPresenceUndefined()"), undefined);
+    assert.equal(await processOperatorsAsync(null, "$operatorPresenceReturnsUndefined()"), undefined);
+});

@@ -2,10 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluateSync, evaluateAsync } from '../src/modules/evaluate/index.js';
 import { encodeContent } from '@cocreate/utils/file';
-import { sharedGlobalsScope } from '../src/modules/evaluate/sharedGlobals.js';
 
 test('file AST globals directly delegate to shared conversion helpers', async () => {
-    assert.equal(sharedGlobalsScope.$encodeContent, encodeContent);
+    assert.equal(evaluateSync({ executeAST: '$encodeContent' }), encodeContent);
     for (const execute of [evaluateSync, evaluateAsync]) {
         assert.equal(await execute({ executeAST: { $encodeContent: { value: [0, 255], format: 'base64' } } }), 'AP8=');
         assert.deepEqual(await execute({ executeAST: { $decodeContent: { value: 'AP8=', encoding: 'base64', format: 'bytes' } } }), Uint8Array.of(0, 255));

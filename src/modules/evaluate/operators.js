@@ -988,16 +988,17 @@ function splitArguments(args) {
 
 function processValues(elements, operator, args, parent, objectRegistry) {
     let parsedArgs;
+    const hasCustomOperator = customOperators.has(operator);
     let customOp = customOperators.get(operator);
     let results = [];
-    let hasValidProperty = customOp ? true : false;
+    let hasValidProperty = hasCustomOperator;
     const preserveNullish = operator === "$undefined" || operator === "$null";
 
     for (const el of elements) {
         if (!el) continue;
-        let rawValue = customOp;
-        const propName = customOp ? null : operator.substring(1);
-        if (!customOp) {
+        let rawValue = hasCustomOperator ? customOp : undefined;
+        const propName = hasCustomOperator ? null : operator.substring(1);
+        if (!hasCustomOperator) {
             if (propName in el) {
                 hasValidProperty = true;
                 rawValue = el[propName];
@@ -1100,7 +1101,8 @@ function processValues(elements, operator, args, parent, objectRegistry) {
             }
         }
 
-        if (preserveNullish || (rawValue !== undefined && rawValue !== null)) {
+        if (preserveNullish || (hasCustomOperator && rawValue === undefined) ||
+            (rawValue !== undefined && rawValue !== null)) {
             results.push(rawValue);
         }
     }
@@ -1242,7 +1244,7 @@ export function processOperators(element, value, exclude = [], parent, params = 
         } else {
             resolvedValue = resolveOperator(element, operator, args, parent, params, objectRegistry, exclude);
         }
-        if (resolvedValue === undefined && !foundReference) {
+        if (resolvedValue === undefined && !foundReference && !globalOperatorNames.has(operator)) {
             if (operator === "$undefined" && processedValue.trim() === operator)
                 return undefined;
             unresolvedTokens ??= new Map();
@@ -1251,6 +1253,8 @@ export function processOperators(element, value, exclude = [], parent, params = 
             processedValue = replaceMatch(token);
             continue;
         }
+        if (resolvedValue === undefined && globalOperatorNames.has(operator) &&
+            processedValue.trim() === textToReplace) return undefined;
         if (resolvedValue === null && operator === "$null" && processedValue.trim() === operator) {
             return null;
         }

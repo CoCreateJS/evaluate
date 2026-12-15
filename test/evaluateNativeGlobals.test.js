@@ -29,6 +29,10 @@ test("server roots preserve native APIs and leave shared scope free of Node modu
     assert.equal(isomorphicSandbox.$crypto, globalThis.crypto);
     assert.equal("$fs" in isomorphicSandbox, false);
     assert.equal("$Buffer" in isomorphicSandbox, false);
+    if (typeof globalThis.EventSource === "undefined") {
+        assert.equal(evaluateSync({ executeAST: "$EventSource" }), undefined);
+        assert.equal(evaluateSync({ executeAST: "$EventSource()" }), undefined);
+    }
 });
 
 for (const evaluate of [evaluateSync, evaluateAsync]) {
@@ -112,4 +116,21 @@ test("KMS comes from the initialized server", async () => {
     assert.equal(await evaluate({ executeAST: { "$kms.generateKeyPair": [] } }), "server result");
     init({});
     assert.equal(evaluateSync({ executeAST: "$kms" }), undefined);
+});
+
+test("server service getters follow services initialized after Evaluate", async () => {
+    const server = {};
+    const evaluate = init(server);
+    try {
+        for (const name of ["db", "kms", "api", "socket"]) {
+            const service = { name, identify() { return this.name; } };
+            server[name] = service;
+            for (const run of [evaluateSync, evaluate]) {
+                assert.equal(await run({ executeAST: `$${name}` }), service);
+                assert.equal(await run({ executeAST: { [`$${name}.identify`]: [] } }), name);
+            }
+        }
+    } finally {
+        init({});
+    }
 });
