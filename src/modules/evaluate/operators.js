@@ -1337,9 +1337,6 @@ export function resolveReference(expression, registry, sandbox, operation = fals
     const assignmentScope = operation && path.length && value !== null &&
         (typeof value === "object" || typeof value === "function") ? { [root]: value } : undefined;
     const resolved = readPath(value, path);
-    if (operation && resolved.owner && typeof resolved.value === "function") {
-        resolved.value = resolved.value.bind(resolved.owner);
-    }
     return { ...resolved, assignmentScope };
 }
 
@@ -1376,7 +1373,7 @@ function isClassLike(func) {
 }
 
 
-export function invokeStructured(key, { value, assignmentScope }, parameter, { node, registry, async = false }) {
+export function invokeStructured(key, { value, owner, assignmentScope }, parameter, { node, registry, async = false }) {
     if (assignmentScope && typeof value !== "function") {
         dotNotationToObject({ [key]: parameter }, assignmentScope);
         return parameter;
@@ -1389,7 +1386,7 @@ export function invokeStructured(key, { value, assignmentScope }, parameter, { n
         throw error;
     };
     try {
-        const result = invoke(value, { element: node, registry }, args);
+        const result = invoke(value, owner ?? { element: node, registry }, args);
         return async ? Promise.resolve(result).catch(fallback) : result;
     } catch (error) { return fallback(error); }
 }
