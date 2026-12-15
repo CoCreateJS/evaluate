@@ -1,4 +1,4 @@
-import { getGlobalOperators } from "./globalOperators.js";
+import { getGlobalScope, getGlobalOperators } from "./globalOperators.js";
 import { queryElements, queryElementsAll } from "../helpers/queryElements.js";
 
 function getElement(context) {
@@ -15,50 +15,50 @@ function setScopedValue(context, name, value) {
 }
 
 const browserGlobals = {
-    get $window() { return typeof window !== "undefined" ? window : undefined; },
-    set $window(value) { setScopedValue(this, "$window", value); },
-    get $CoCreate() { return typeof window !== "undefined" ? window.CoCreate : undefined; },
-    set $CoCreate(value) { setScopedValue(this, "$CoCreate", value); },
-    get $organizationId() { return typeof localStorage !== "undefined" ? localStorage.getItem("organizationId") : ""; },
-    get $userId() { return typeof localStorage !== "undefined" ? localStorage.getItem("userId") : ""; },
-    get $client_id() { return typeof localStorage !== "undefined" ? localStorage.getItem("clientId") : ""; },
-    get $session_id() { return typeof localStorage !== "undefined" ? localStorage.getItem("session_id") : ""; },
-    get $this() { return getElement(this); },
-    set $this(value) { setScopedValue(this, "$this", value); },
-    get $value() {
+    get window() { return typeof window !== "undefined" ? window : undefined; },
+    set window(value) { setScopedValue(this, "$window", value); },
+    get CoCreate() { return typeof window !== "undefined" ? window.CoCreate : undefined; },
+    set CoCreate(value) { setScopedValue(this, "$CoCreate", value); },
+    get organizationId() { return typeof localStorage !== "undefined" ? localStorage.getItem("organizationId") : ""; },
+    get userId() { return typeof localStorage !== "undefined" ? localStorage.getItem("userId") : ""; },
+    get client_id() { return typeof localStorage !== "undefined" ? localStorage.getItem("clientId") : ""; },
+    get session_id() { return typeof localStorage !== "undefined" ? localStorage.getItem("session_id") : ""; },
+    get this() { return getElement(this); },
+    set this(value) { setScopedValue(this, "$this", value); },
+    get value() {
         const element = getElement(this);
         if (!element) return "";
         if (typeof element.getValueSync === "function") return element.getValueSync();
         return typeof element.getValue === "function" ? element.getValue() : "";
     },
-    get $innerWidth() { return typeof window !== "undefined" ? window.innerWidth : 0; },
-    get $innerHeight() { return typeof window !== "undefined" ? window.innerHeight : 0; },
-    get $href() { return typeof window !== "undefined" ? window.location.href.replace(/\/$/, "") : ""; },
-    get $origin() { return typeof window !== "undefined" ? window.location.origin : ""; },
-    get $protocol() { return typeof window !== "undefined" ? window.location.protocol : ""; },
-    get $hostname() { return typeof window !== "undefined" ? window.location.hostname : ""; },
-    get $host() { return typeof window !== "undefined" ? window.location.host : ""; },
-    get $port() { return typeof window !== "undefined" ? window.location.port : ""; },
-    get $pathname() { return typeof window !== "undefined" ? window.location.pathname.replace(/\/$/, "") : ""; },
-    get $hash() { return typeof window !== "undefined" ? window.location.hash : ""; },
-    get $subdomain() {
+    get innerWidth() { return typeof window !== "undefined" ? window.innerWidth : 0; },
+    get innerHeight() { return typeof window !== "undefined" ? window.innerHeight : 0; },
+    get href() { return typeof window !== "undefined" ? window.location.href.replace(/\/$/, "") : ""; },
+    get origin() { return typeof window !== "undefined" ? window.location.origin : ""; },
+    get protocol() { return typeof window !== "undefined" ? window.location.protocol : ""; },
+    get hostname() { return typeof window !== "undefined" ? window.location.hostname : ""; },
+    get host() { return typeof window !== "undefined" ? window.location.host : ""; },
+    get port() { return typeof window !== "undefined" ? window.location.port : ""; },
+    get pathname() { return typeof window !== "undefined" ? window.location.pathname.replace(/\/$/, "") : ""; },
+    get hash() { return typeof window !== "undefined" ? window.location.hash : ""; },
+    get subdomain() {
         if (typeof window === "undefined") return "";
         const parts = window.location.hostname.split(".");
         return parts.length > 2 ? parts[0] : "";
     },
-    get $relativePath() {
+    get relativePath() {
         if (typeof window === "undefined") return "./";
         const currentPath = window.location.pathname.replace(/\/[^\/]*$/, "");
         const depth = currentPath.split("/").filter(Boolean).length;
         return depth > 0 ? "../".repeat(depth) : "./";
     },
-    get $path() {
+    get path() {
         if (typeof window === "undefined") return "";
         let path = window.location.pathname;
         if (path.split("/").pop().includes(".")) path = path.replace(/\/[^\/]+$/, "/");
         return path === "/" ? "" : path;
     },
-    $query: function (selector) {
+    query: function (selector) {
         const element = getElement(this);
         if (typeof selector === "string") selector = selector.trim().replace(/^['"]|['"]$/g, "");
         try {
@@ -69,7 +69,7 @@ const browserGlobals = {
             return undefined;
         }
     },
-    $queryAll: function (selector) {
+    queryAll: function (selector) {
         const element = getElement(this);
         if (typeof selector === "string") {
             selector = selector.trim().replace(/^['"]|['"]$/g, "");
@@ -81,28 +81,28 @@ const browserGlobals = {
             return [];
         }
 	},
-	$attributes: function (value) {
+	attributes: function (value) {
 		return this.element.getAttribute(value);
 	},
-	$getAttribute: function (name) {
+	getAttribute: function (name) {
 		return getElement(this)?.getAttribute(name) ?? null;
 	},
-	$hasAttribute: function (name) {
+	hasAttribute: function (name) {
 		return getElement(this)?.hasAttribute(name) ?? false;
 	},
-	$setAttribute: function (name, value) {
+	setAttribute: function (name, value) {
 		const element = getElement(this);
 		if (!element) return value;
 		element.setAttribute(name, value);
 		return value;
 	},
-	$setValue: function (...args) {
+	setValue: function (...args) {
 		return this.element && typeof this.element.setValue === "function"
 			? this.element.setValue(...args) || ""
 			: "";
 	}
 };
 
-export const browserGlobalsScope = browserGlobals;
+export const browserGlobalsScope = getGlobalScope(browserGlobals);
 
-export const browserGlobalOperators = getGlobalOperators(browserGlobals);
+export const browserGlobalOperators = getGlobalOperators(browserGlobalsScope);
