@@ -670,10 +670,7 @@ function executeSync({ executeAST, sandbox, node, registry, sequential = false }
             const key = structuralKey;
 
             const resolvedOperator = resolveReference(key, registry, sandbox, true);
-            const opFunc = resolvedOperator.value;
-            const { assignmentScope } = resolvedOperator;
-
-            if (opFunc !== undefined || assignmentScope) {
+            if (resolvedOperator.found || resolvedOperator.assignmentScope) {
                 return invokeOperatorSync(key, resolvedOperator, targetNode[key], sandbox, node, registry, sequential);
             }
         }
@@ -966,10 +963,7 @@ async function executeAsync({ executeAST, sandbox, node, registry, sequential = 
             const key = structuralKey;
 
             const resolvedOperator = resolveReference(key, registry, sandbox, true);
-            const opFunc = resolvedOperator.value;
-            const { assignmentScope } = resolvedOperator;
-
-            if (opFunc !== undefined || assignmentScope) {
+            if (resolvedOperator.found || resolvedOperator.assignmentScope) {
                 return await invokeOperatorAsync(key, resolvedOperator, targetNode[key], sandbox, node, registry, sequential);
             }
         }
