@@ -50,9 +50,18 @@ export const serverModules = [
 ];
 
 const node = {};
+let server;
+
+export function setServerGlobals(value) {
+    server = value;
+}
 
 const serverGlobals = {
-    node: node,
+    node,
+    get db() { return server?.db; },
+    get socket() { return server?.socket; },
+    get api() { return server?.api; },
+    get kms() { return server?.kms; },
     global: globalThis, // Node global object; also available as shared $globalThis.
     Buffer: Buffer, // Native binary buffer constructor.
     setImmediate: globalThis.setImmediate, // Schedule a callback for the check phase.
