@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Spatial, Density, createCentroidAccumulator} from '../src/modules/helpers/mathematics.js';
+import {Spatial, Density, createCentroidAccumulator} from '@cocreate/utils';
 // Synthetic selected-sequence contract, not DB runtime.
 const docs=Array.from({length:120},(_,i)=>({allowed:i%3!==0,point:{latitude:0,longitude:i<60?0:10},weight:1}));
 const select=(limit=50,start=0)=>docs.filter(d=>d.allowed).slice(start,limit===0?undefined:start+limit);

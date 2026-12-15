@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Density,Vector,Spatial,createCentroidAccumulator} from '@cocreate/evaluate/mathematics';
+import {Density,Vector,Spatial,createCentroidAccumulator} from '@cocreate/utils';
 import {evaluateSync,evaluateAsync} from '../src/modules/evaluate/index.js';
 const points=[[0,0],[1,0],[2,0],[10,0]], options={radius:1,weights:[1,2,3,4],minPoints:3};
 test('weighted neighborhoods and deterministic peak',()=>{assert.deepEqual(Density.neighborhood(points,options),[{index:0,count:2,weight:3,core:false},{index:1,count:3,weight:6,core:true},{index:2,count:2,weight:5,core:false},{index:3,count:1,weight:4,core:false}]);assert.equal(Density.peak(points,options).index,1);assert.equal(Density.peak([],options.weights?{radius:1}:options),null);});

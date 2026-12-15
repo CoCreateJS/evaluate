@@ -16,10 +16,8 @@
  *
  ********************************************************************************/
 
-import { dotNotationToObject } from "../helpers/dotNotationToObject.js";
-import { getValueFromObject } from "../helpers/getValueFromObject.js";
-import { ObjectId } from "../helpers/ObjectId.js";
-import { queryElements } from "../helpers/queryElements.js";
+import { dotNotationToObject, getValueFromObject, ObjectId } from "@cocreate/utils";
+import { queryElements } from "@cocreate/utils/queryElements";
 import { browserGlobalOperators, browserGlobalsScope } from "./browserGlobals.js";
 import { sharedGlobalOperators, sharedGlobalsScope } from "./sharedGlobals.js";
 

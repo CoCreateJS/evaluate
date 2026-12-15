@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Density,createCentroidAccumulator} from '@cocreate/evaluate/mathematics';
+import {Density,createCentroidAccumulator} from '@cocreate/utils';
 import {evaluateSync,evaluateAsync} from '../src/modules/evaluate/index.js';
 test('DBSCAN core expansion, border and noise',()=>{
  const points=[[0],[1],[2],[10],[11],[12],[50]];

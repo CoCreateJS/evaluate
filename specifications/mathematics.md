@@ -1,6 +1,6 @@
 # Mathematical capabilities
 
-See the README mathematical operator sections for the public namespaces, argument contracts and examples. The `@cocreate/evaluate/mathematics` subpath exposes independent pure helpers and a request-local centroid accumulator. No native database filtering is implemented here.
+See the README mathematical operator sections for the public namespaces, argument contracts and examples. Pure mathematical helpers and the request-local centroid accumulator are exported by `@cocreate/utils`; Evaluate registers them as expression operators. No native database filtering is implemented here.
 
 ## DB integration
 

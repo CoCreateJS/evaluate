@@ -1,9 +1,13 @@
 import { getGlobalScope, getGlobalOperators } from "./globalOperators.js";
 import { xmlToObject, objectToXml } from "@cocreate/utils";
-import { Statistics, Vector, Spatial, Density } from "../helpers/mathematics.js";
-import { ObjectId } from "../helpers/ObjectId.js";
-import { uid, uuid } from "../helpers/uuid.js";
-import { encodeContent, decodeContent, getContentType, getExtension, getExtensions, isTextContentType } from "../helpers/file/index.js";
+import {
+    Statistics, Vector, Spatial, Density,
+    ObjectId, uid, uuid
+} from "@cocreate/utils";
+import {
+    encodeContent, decodeContent, getContentType,
+    getExtension, getExtensions, isTextContentType
+} from "@cocreate/utils/file";
 
 function concatValues(values) {
     return values
@@ -99,8 +103,8 @@ const sharedGlobals = {
             ? concatValues(value)
             : String(value ?? ""),
     get object_id() { return ObjectId().toString(); },
-    uuid: () => uuid(),
-    uid: (length) => uid(length),
+    uuid: uuid,
+    uid: uid,
     randomColor: () => `hsla(${Math.floor(Math.random() * 360)}, 75%, 58%, 1)`,
     parse: (value = "") => {
         try {

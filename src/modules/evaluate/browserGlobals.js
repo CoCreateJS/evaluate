@@ -1,5 +1,5 @@
 import { getGlobalScope, getGlobalOperators } from "./globalOperators.js";
-import { queryElements, queryElementsAll } from "../helpers/queryElements.js";
+import { queryElements, queryElementsAll } from "@cocreate/utils/queryElements";
 
 function getElement(context) {
     return context?.element || context?.$this || null;

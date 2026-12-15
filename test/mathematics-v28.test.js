@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Statistics as S,Vector as V,Spatial as G} from '../src/modules/helpers/mathematics.js';
+import {Statistics as S,Vector as V,Spatial as G} from '@cocreate/utils';
 import {evaluateSync,evaluateAsync} from '../src/modules/evaluate/index.js';
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} != ${b}`);
 test('statistics and weighted accumulation',()=>{assert.deepEqual(S.statistics([2,4,6]),{count:3,sum:12,mean:4,min:2,max:6,variance:8/3,standardDeviation:Math.sqrt(8/3)});assert.equal(S.variance([2,4,6],true),4);assert.equal(S.weightedMean([10,20],[1,3]),17.5);assert.equal(S.weightedSum([10,20],[1,3]),70);assert.equal(S.mean([]),null);assert.equal(S.weightedMean([1],[0]),null);assert.throws(()=>S.mean([NaN]));assert.throws(()=>S.weightedMean([1],[-1]));});

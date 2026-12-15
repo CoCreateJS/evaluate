@@ -28,8 +28,7 @@
       "deno": "./src/server.js",
       "browser": "./src/client.js",
       "default": "./src/server.js"
-    },
-    "./mathematics": "./src/modules/helpers/mathematics.js"
+    }
   },
   "files": [
     "src/",
@@ -53,6 +52,6 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
-    "@cocreate/utils": "^3.1.1"
+    "@cocreate/utils": "^3.2.0"
   }
 }

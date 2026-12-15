@@ -1,5 +1,5 @@
 import {performance} from 'node:perf_hooks';
-import {createCentroidAccumulator,Density} from '../../src/modules/helpers/mathematics.js';
+import {createCentroidAccumulator,Density} from '@cocreate/utils';
 const old=await import(process.argv[2]);
 const points=Array.from({length:10000},(_,i)=>[i%100,i%73]);
 function run(fn){const t=performance.now();fn();return performance.now()-t;}

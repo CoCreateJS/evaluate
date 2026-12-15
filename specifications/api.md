@@ -68,4 +68,4 @@ Standalone references may return native values, including objects, functions, nu
 
 ### Density clustering
 
-`Density.cluster(points, options)` uses the neighborhood options and returns `{labels, count}`. Noise is `-1`, cluster IDs start at zero, and ambiguous border points follow input order. Core eligibility is based on count, not weight. The implementation is exact, quadratic in distance comparisons and linear in auxiliary storage. Available through the existing shared namespace and mathematics subpath export.
+`Density.cluster(points, options)` uses the neighborhood options and returns `{labels, count}`. Noise is `-1`, cluster IDs start at zero, and ambiguous border points follow input order. Core eligibility is based on count, not weight. The implementation is exact, quadratic in distance comparisons and linear in auxiliary storage. Available through the existing shared namespace; direct helper imports come from `@cocreate/utils`.

@@ -346,7 +346,7 @@ Shared `$Statistics`, `$Vector` and `$Spatial` namespaces expose pure numerical 
 Pure helpers can be imported without initializing Evaluate:
 
 ```js
-import { Spatial, Density, createCentroidAccumulator } from '@cocreate/evaluate/mathematics';
+import { Spatial, Density, createCentroidAccumulator } from '@cocreate/utils';
 const accumulator = createCentroidAccumulator('spherical');
 accumulator.add({latitude: 10, longitude: 20}, 3);
 const result = accumulator.result();

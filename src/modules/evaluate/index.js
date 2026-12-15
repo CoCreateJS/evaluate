@@ -1,7 +1,6 @@
 import { getGlobalScope, getGlobalOperators } from "./globalOperators.js";
-import { getValueFromObject } from "../helpers/getValueFromObject.js";
-import { queryData } from "../helpers/dataQuery.js";
-import { queryElements } from "../helpers/queryElements.js";
+import { getValueFromObject, queryData } from "@cocreate/utils";
+import { queryElements } from "@cocreate/utils/queryElements";
 import { browserGlobalsScope } from "./browserGlobals.js";
 import { sharedGlobalsScope } from "./sharedGlobals.js";
 import {
@@ -1066,6 +1065,7 @@ function resolveInlinePlaceholdersSync(str, { sandbox, node, registry, sequentia
     while ((match = regex.exec(str)) !== null) {
         const placeholder = match[0];
         const variablePath = match[1];
+        if (isUnresolvedReference(variablePath, registry, sandbox)) continue;
         const evaluatedValue = executeSync({ executeAST: variablePath, sandbox, node, registry, sequential });
         const replacement = typeof evaluatedValue === 'object' ? JSON.stringify(evaluatedValue) : String(evaluatedValue);
         result = result.replace(placeholder, replacement);
@@ -1081,11 +1081,18 @@ async function resolveInlinePlaceholdersAsync(str, { sandbox, node, registry, se
     while ((match = regex.exec(str)) !== null) {
         const placeholder = match[0];
         const variablePath = match[1];
+        if (isUnresolvedReference(variablePath, registry, sandbox)) continue;
         const evaluatedValue = await executeAsync({ executeAST: variablePath, sandbox, node, registry, sequential });
         const replacement = typeof evaluatedValue === 'object' ? JSON.stringify(evaluatedValue) : String(evaluatedValue);
         result = result.replace(placeholder, replacement);
     }
     return result;
+}
+
+function isUnresolvedReference(expression, registry, sandbox) {
+    if (!/^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(expression)) return false;
+    const reference = resolveReference(expression, registry, sandbox);
+    return !reference.found || reference.value === expression;
 }
 
 export async function evaluateAST({ node, executeAST, payload, sandbox = {}, scope } = {}) {

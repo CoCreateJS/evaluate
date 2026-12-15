@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluateSync, evaluateAsync } from '../src/modules/evaluate/index.js';
-import { encodeContent } from '../src/modules/helpers/file/index.js';
+import { encodeContent } from '@cocreate/utils/file';
 import { sharedGlobalsScope } from '../src/modules/evaluate/sharedGlobals.js';
 
 test('file AST globals directly delegate to shared conversion helpers', async () => {

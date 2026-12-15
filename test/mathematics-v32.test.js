@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Spatial,Density,createCentroidAccumulator} from '../src/modules/helpers/mathematics.js';
+import {Spatial,Density,createCentroidAccumulator} from '@cocreate/utils';
 test('all Utils coordinate formats agree across spatial operations',()=>{
  const points=[{latitude:40,longitude:-74},{lat:40,lng:-74},{lat:40,lon:-74},[-74,40],{type:'Point',coordinates:[-74,40]}];
  for(const p of points)assert.equal(Spatial.distance(points[0],p),0);
