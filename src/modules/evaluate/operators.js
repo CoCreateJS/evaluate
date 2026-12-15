@@ -18,8 +18,9 @@
 
 import { dotNotationToObject, getValueFromObject, ObjectId } from "@cocreate/utils";
 import { queryElements } from "@cocreate/utils/queryElements";
-import { browserGlobalOperators, browserGlobalsScope } from "./browserGlobals.js";
-import { sharedGlobalOperators, sharedGlobalsScope } from "./sharedGlobals.js";
+import { browserGlobals } from "./browserGlobals.js";
+import { sharedGlobals } from "./sharedGlobals.js";
+import { registerOperators } from "./globalOperators.js";
 
 const isBrowser = typeof window !== "undefined";
 
@@ -655,11 +656,11 @@ function safeParseDeferred(expression, registry = new Map(), deferred) {
     return advance();
 }
 
-export const globalOperatorNames = new Set(sharedGlobalOperators.keys());
+export const globalOperatorNames = new Set();
+export const isomorphicSandbox = {};
+export const baseSandboxScope = Object.create(isomorphicSandbox);
 
 export const customOperators = new Map([
-	...sharedGlobalOperators,
-	...(isBrowser ? browserGlobalOperators : []),
     ...Object.entries({
         "ObjectId()": () => ObjectId().toString(),
         "$": function (expression) {
@@ -694,6 +695,9 @@ export const customOperators = new Map([
     })
 ]
 );
+
+registerOperators(sharedGlobals, isomorphicSandbox, customOperators, globalOperatorNames);
+if (isBrowser) registerOperators(browserGlobals, baseSandboxScope, customOperators);
 
 const isConstructor = (func, name) => {
     try {
@@ -1230,7 +1234,7 @@ export function processOperators(element, value, exclude = [], parent, params = 
             resolvedValue = delimiter + args + delimiter;
         } else if (stringLiteral) {
             const scope = Object.assign(
-                Object.create(isBrowser ? browserGlobalsScope : sharedGlobalsScope),
+                Object.create(baseSandboxScope),
                 { element }
             );
             const result = getValue(args, { node: element, registry: objectRegistry, sandbox: scope });
