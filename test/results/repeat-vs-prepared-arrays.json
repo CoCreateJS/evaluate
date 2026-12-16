@@ -1,0 +1,81 @@
+{
+  "metadata": {
+    "baselineCommit": "3e6865aad87ac05787736375f71bcd32a14e9ffd",
+    "currentCommit": "3395d128d62beeba8ec4e60f337ff2fe1c167543",
+    "utilsCommit": "d486049b5893b489d915c8200546ff1b4aea01b6",
+    "node": "v26.15.0",
+    "trials": 15,
+    "repetitionsPerTrial": 20000,
+    "warmupRuns": 10,
+    "warmupRepetitionsPerRun": 1000,
+    "gcEventCount": 0,
+    "gcDurationMs": 0,
+    "gcEvents": []
+  },
+  "results": [
+    {
+      "workload": "async workflow",
+      "mode": "evaluateAsync",
+      "engine": "baseline",
+      "medianBatchMs": 364.2105300000003,
+      "p95BatchMs": 499.4652070000001,
+      "p99BatchMs": 499.4652070000001,
+      "medianUsPerEvaluation": 18.210526500000014,
+      "p95UsPerEvaluation": 24.973260350000004,
+      "p99UsPerEvaluation": 24.973260350000004,
+      "opsPerSecond": 54913.29424220652,
+      "trialCvPct": 9.794387341543676,
+      "cpuUserMs": 6231.404,
+      "cpuSystemMs": 99.158,
+      "trialLatenciesMs": [
+        499.4652070000001,
+        385.983381,
+        369.1840259999999,
+        389.1522920000002,
+        407.5858420000004,
+        370.5199670000002,
+        360.7390519999999,
+        355.00683299999946,
+        378.4171120000001,
+        361.08266299999923,
+        346.4390769999991,
+        348.63742399999865,
+        351.3085879999999,
+        364.2105300000003,
+        353.8382870000005
+      ]
+    },
+    {
+      "workload": "async workflow",
+      "mode": "evaluateAsync",
+      "engine": "current",
+      "medianBatchMs": 372.6059519999999,
+      "p95BatchMs": 435.53855,
+      "p99BatchMs": 435.53855,
+      "medianUsPerEvaluation": 18.630297599999995,
+      "p95UsPerEvaluation": 21.7769275,
+      "p99UsPerEvaluation": 21.7769275,
+      "opsPerSecond": 53676.0078378995,
+      "trialCvPct": 5.2373710570540455,
+      "cpuUserMs": 6262.188,
+      "cpuSystemMs": 77.65,
+      "trialLatenciesMs": [
+        435.53855,
+        378.88818000000015,
+        385.77653499999997,
+        357.80138099999976,
+        379.26078899999993,
+        358.21048300000075,
+        363.43755599999986,
+        358.0613880000001,
+        358.2221039999995,
+        363.0970349999998,
+        388.92215000000033,
+        372.6059519999999,
+        388.73790499999996,
+        362.165586000001,
+        376.1181109999998
+      ]
+    }
+  ]
+}

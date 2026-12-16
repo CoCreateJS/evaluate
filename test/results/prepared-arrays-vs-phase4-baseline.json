@@ -1,0 +1,81 @@
+{
+  "metadata": {
+    "baselineCommit": "026d4a63a8fbc60d12c6d280126c8919bb25b1a8",
+    "currentCommit": "3e6865aad87ac05787736375f71bcd32a14e9ffd",
+    "utilsCommit": "d486049b5893b489d915c8200546ff1b4aea01b6",
+    "node": "v26.15.0",
+    "trials": 15,
+    "repetitionsPerTrial": 20000,
+    "warmupRuns": 10,
+    "warmupRepetitionsPerRun": 1000,
+    "gcEventCount": 0,
+    "gcDurationMs": 0,
+    "gcEvents": []
+  },
+  "results": [
+    {
+      "workload": "async workflow",
+      "mode": "evaluateAsync",
+      "engine": "baseline",
+      "medianBatchMs": 359.1383079999996,
+      "p95BatchMs": 537.576839,
+      "p99BatchMs": 537.576839,
+      "medianUsPerEvaluation": 17.956915399999982,
+      "p95UsPerEvaluation": 26.878841949999995,
+      "p99UsPerEvaluation": 26.878841949999995,
+      "opsPerSecond": 55688.851772393,
+      "trialCvPct": 12.247743436839514,
+      "cpuUserMs": 6202.035,
+      "cpuSystemMs": 99.394,
+      "trialLatenciesMs": [
+        537.576839,
+        389.87416600000006,
+        359.1383079999996,
+        384.290168,
+        344.81819399999995,
+        396.77628000000004,
+        350.12137299999995,
+        358.89626000000044,
+        357.20592299999953,
+        353.3875029999999,
+        364.7984289999986,
+        369.35789000000113,
+        353.3069459999988,
+        341.96615399999973,
+        372.0767589999996
+      ]
+    },
+    {
+      "workload": "async workflow",
+      "mode": "evaluateAsync",
+      "engine": "current",
+      "medianBatchMs": 357.569128000001,
+      "p95BatchMs": 429.19139599999994,
+      "p99BatchMs": 429.19139599999994,
+      "medianUsPerEvaluation": 17.87845640000005,
+      "p95UsPerEvaluation": 21.459569799999997,
+      "p99UsPerEvaluation": 21.459569799999997,
+      "opsPerSecond": 55933.24041106799,
+      "trialCvPct": 5.714155462228837,
+      "cpuUserMs": 6077.098,
+      "cpuSystemMs": 75.299,
+      "trialLatenciesMs": [
+        429.19139599999994,
+        370.25770299999976,
+        376.826325,
+        355.46027300000014,
+        351.44653799999924,
+        350.66911100000016,
+        363.27599799999916,
+        351.31832400000076,
+        349.42697899999985,
+        358.271659,
+        379.3553119999997,
+        391.304834999999,
+        349.3781740000013,
+        353.9261149999984,
+        357.569128000001
+      ]
+    }
+  ]
+}

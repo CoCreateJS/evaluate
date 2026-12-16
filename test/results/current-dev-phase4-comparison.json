@@ -1,0 +1,161 @@
+{
+  "node": "v26.15.0",
+  "utils": "/home/ubuntu/Dev/CoCreateJS/modules/utils@d486049b5893b489d915c8200546ff1b4aea01b6",
+  "samples": 21,
+  "syncCount": 1500,
+  "asyncCount": 700,
+  "registrationCallsPerSample": 150,
+  "results": {
+    "sync-simple": {
+      "baseline": {
+        "median": 17.982439333333332,
+        "p95": 32.83343266666664
+      },
+      "refactored": {
+        "median": 18.90420866666667,
+        "p95": 26.770286000000016
+      },
+      "changeMedianPct": 5.1259415713678536
+    },
+    "sync-native": {
+      "baseline": {
+        "median": 30.01177599999998,
+        "p95": 53.18950733333334
+      },
+      "refactored": {
+        "median": 29.23725799999981,
+        "p95": 43.88438466666654
+      },
+      "changeMedianPct": -2.5807136505356154
+    },
+    "sync-dynamic-getter": {
+      "baseline": {
+        "median": 7.173136666666626,
+        "p95": 7.853657333333406
+      },
+      "refactored": {
+        "median": 7.167575999999826,
+        "p95": 7.83178999999988
+      },
+      "changeMedianPct": -0.077520712697976
+    },
+    "sync-nested-string": {
+      "baseline": {
+        "median": 29.32775866666695,
+        "p95": 59.0166613333331
+      },
+      "refactored": {
+        "median": 28.713579333333353,
+        "p95": 43.84636933333301
+      },
+      "changeMedianPct": -2.0941911733324936
+    },
+    "sync-structured": {
+      "baseline": {
+        "median": 22.925459333332885,
+        "p95": 34.43915066666644
+      },
+      "refactored": {
+        "median": 24.30200199999975,
+        "p95": 32.734504000000015
+      },
+      "changeMedianPct": 6.004427857484251
+    },
+    "async-simple": {
+      "baseline": {
+        "median": 25.777401428571725,
+        "p95": 42.4350628571431
+      },
+      "refactored": {
+        "median": 27.44202571428494,
+        "p95": 40.6116342857162
+      },
+      "changeMedianPct": 6.457688492479874
+    },
+    "async-native": {
+      "baseline": {
+        "median": 30.866658571428292,
+        "p95": 38.224317142856826
+      },
+      "refactored": {
+        "median": 31.386118571429375,
+        "p95": 40.777952857141436
+      },
+      "changeMedianPct": 1.6829162081117621
+    },
+    "async-dynamic-getter": {
+      "baseline": {
+        "median": 7.643422857142598,
+        "p95": 8.448662857140985
+      },
+      "refactored": {
+        "median": 7.518704285713674,
+        "p95": 8.521592857141513
+      },
+      "changeMedianPct": -1.6317109985924394
+    },
+    "async-nested-string": {
+      "baseline": {
+        "median": 30.07889285714295,
+        "p95": 41.02267428571525
+      },
+      "refactored": {
+        "median": 29.902829999999604,
+        "p95": 34.59240285714259
+      },
+      "changeMedianPct": -0.5853368938130155
+    },
+    "async-structured": {
+      "baseline": {
+        "median": 31.539751428569748,
+        "p95": 55.34180571428546
+      },
+      "refactored": {
+        "median": 30.61638,
+        "p95": 35.7448671428574
+      },
+      "changeMedianPct": -2.9276433286450354
+    },
+    "registration-50-properties-us-per-call": {
+      "baseline": {
+        "median": 153.4897066666599,
+        "p95": 183.6244400000093
+      },
+      "refactored": {
+        "median": 65.24262666665891,
+        "p95": 73.66715999999239
+      },
+      "changeMedianPct": -57.49380979120047
+    },
+    "module-import-ms": {
+      "baseline": {
+        "median": 113.044,
+        "p95": 117.237
+      },
+      "refactored": {
+        "median": 109.689,
+        "p95": 113.765
+      },
+      "changeMedianPct": -2.9678709175188445
+    },
+    "memory-baseline": {
+      "initialHeap": 8942400,
+      "afterRepeatedEval": 9288160,
+      "retainedDelta": 345760,
+      "maxRss": 93080
+    },
+    "memory-refactored": {
+      "initialHeap": 8925800,
+      "afterRepeatedEval": 9270424,
+      "retainedDelta": 344624,
+      "maxRss": 92936
+    }
+  },
+  "comparison": {
+    "baselineCommit": "70b98e7ac1eb2af2ff899ccd08f6a7ba42ebbe5d",
+    "currentCommit": "3395d128d62beeba8ec4e60f337ff2fe1c167543",
+    "utilsCommit": "d486049b5893b489d915c8200546ff1b4aea01b6",
+    "harness": "/home/ubuntu/Dev/.worktrees/evaluate-validation/bench.mjs",
+    "workloadScope": "complete sync and async native, dynamic, nested-string and structured evaluations; operator registration and module startup"
+  }
+}
