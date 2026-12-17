@@ -1,4 +1,4 @@
-import { queryElements, queryElementsAll } from "@cocreate/utils/queryElements";
+import { queryElement, queryElements } from "@cocreate/utils/queryElements";
 
 function getElement(context) {
     return context?.element || context?.$this || null;
@@ -61,8 +61,7 @@ export const browserGlobals = {
         const element = getElement(this);
         if (typeof selector === "string") selector = selector.trim().replace(/^['"]|['"]$/g, "");
         try {
-            const results = queryElements({ element, selector });
-            return results && results.length > 0 ? results[0] : undefined;
+            return queryElement({ element, selector }) ?? undefined;
         } catch (error) {
             console.warn(`[Browser Globals] Invalid $query selector => "${selector}"`, error);
             return undefined;
@@ -74,7 +73,7 @@ export const browserGlobals = {
             selector = selector.trim().replace(/^['"]|['"]$/g, "");
         }
         try {
-            return queryElementsAll({ element, selector });
+            return queryElements({ element, selector });
         } catch (error) {
             console.warn(`[Browser Globals] Invalid $queryAll selector => "${selector}"`, error);
             return [];
