@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { evaluateSync, evaluateAsync, isomorphicSandbox } from "../src/modules/evaluate/index.js";
+import { evaluateSync, evaluateAsync, isomorphicSandbox } from "../src/core/index.js";
 
 // Import the shared evaluator directly so server registration cannot mask gaps.
 test("shared native roots work without importing the server entry", async () => {

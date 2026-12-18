@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {processOperators,processOperatorsAsync} from '../src/modules/evaluate/operators.js';
+import {processOperators,processOperatorsAsync} from '../src/core/operators.js';
 const run=(expr,object,fn=processOperators)=>fn(null,expr,[],null,[],new Map([['object',object]]));
 test('plain references preserve whitespace, missing values and literal results',()=>{
  const object={a:'$object.b',b:'B',n:0,f:false};

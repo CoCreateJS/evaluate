@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {processOperators,customOperators,globalOperatorNames} from '../src/modules/evaluate/operators.js';
+import {processOperators,customOperators,globalOperatorNames} from '../src/core/operators.js';
 test('argument boundaries preserve long JSON, escapes and empty fields',()=>{
  const name='$v6args'; customOperators.set(name,(...args)=>args);globalOperatorNames.add(name);
  try {

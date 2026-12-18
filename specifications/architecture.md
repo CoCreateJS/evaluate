@@ -8,8 +8,8 @@ CoCreate Evaluate supports one declarative language through two complementary re
 | --- | --- |
 | `src/client.js` | Browser package entry and public exports. |
 | `src/server.js` | Server package entry and initialization. |
-| `src/modules/evaluate/index.js` | Scope normalization, structured traversal, functions, loops, conditions and workflows. |
-| `src/modules/evaluate/operators.js` | String matching, tokenization, interpolation, math parsing, reference lookup and invocation helpers. |
+| `src/core/index.js` | Scope normalization, structured traversal, functions, loops, conditions and workflows. |
+| `src/core/operators.js` | String matching, tokenization, interpolation, math parsing, reference lookup and invocation helpers. |
 | `sharedGlobals.js`, `browserGlobals.js`, `serverGlobals.js` | Environment-specific roots and operators. |
 
 Structured execution uses shared `resolveReference`, `getValue` and `invokeStructured` helpers. String and structured execution share underlying path reading and invocation mechanisms, while retaining representation-specific argument handling and control flow. Native values are preserved through registry tokens during string substitution. Ordinary text and independent bare references have specialized paths; the token cache is bounded and stores syntax, not evaluated data.

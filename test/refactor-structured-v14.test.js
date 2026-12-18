@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {evaluateSync,evaluateAsync} from '../src/modules/evaluate/index.js';
+import {evaluateSync,evaluateAsync} from '../src/core/index.js';
 for(const evaluate of [evaluateSync,evaluateAsync]) {
  test(`${evaluate.name}: literal loop bodies preserve iteration and empty results`,async()=>{
   for(const body of [null,0,false,42,3n,Symbol('x')]) {

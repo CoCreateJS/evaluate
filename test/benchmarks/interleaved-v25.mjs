@@ -10,8 +10,8 @@ const workloads=[
  ['render','$object.firstName $object.lastName: $(object.amount * 2)px',i=>({object:{firstName:'Frankie',lastName:'Pagan',amount:i}}),i=>`Frankie Pagan: ${i*2}px`],
  ['async workflow',{$await:{$load:'$object.amount'}},i=>({object:{amount:i},load:async x=>x*2}),i=>i*2]
 ];
-const baseline=await import(pathToFileURL(resolve(process.argv[2],'src/modules/evaluate/index.js')));
-const current=await import('../../src/modules/evaluate/index.js');
+const baseline=await import(pathToFileURL(resolve(process.argv[2],'src/core/index.js')));
+const current=await import('../../src/core/index.js');
 for(const [name,executeAST,context,expected] of workloads) for(const mode of name==='async workflow'?['evaluateAsync']:['evaluateSync','evaluateAsync']) {
  const times=[[],[]];const engines=[baseline[mode],current[mode]];
  for(let r=0;r<7;r++) for(const j of r%2?[1,0]:[0,1]) {

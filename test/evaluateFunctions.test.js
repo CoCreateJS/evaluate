@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { evaluateSync, evaluateAsync } from "../src/modules/evaluate/index.js";
+import { evaluateSync, evaluateAsync } from "../src/core/index.js";
 
 for (const [name, evaluate] of [["evaluateSync", evaluateSync], ["evaluateAsync", evaluateAsync]]) {
     test(`${name}: $function returns synchronously regardless of its creator`, async () => {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Statistics as S,Vector as V,Spatial as G} from '@cocreate/utils';
-import {evaluateSync,evaluateAsync} from '../src/modules/evaluate/index.js';
+import {evaluateSync,evaluateAsync} from '../src/core/index.js';
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} != ${b}`);
 test('statistics and weighted accumulation',()=>{assert.deepEqual(S.statistics([2,4,6]),{count:3,sum:12,mean:4,min:2,max:6,variance:8/3,standardDeviation:Math.sqrt(8/3)});assert.equal(S.variance([2,4,6],true),4);assert.equal(S.weightedMean([10,20],[1,3]),17.5);assert.equal(S.weightedSum([10,20],[1,3]),70);assert.equal(S.mean([]),null);assert.equal(S.weightedMean([1],[0]),null);assert.throws(()=>S.mean([NaN]));assert.throws(()=>S.weightedMean([1],[-1]));});
 test('vector operations and dimensions',()=>{assert.deepEqual(V.add([1,2],[3,4]),[4,6]);assert.deepEqual(V.subtract([1,2],[3,4]),[-2,-2]);assert.deepEqual(V.scale([1,2],2),[2,4]);assert.equal(V.dot([1,2,3],[4,5,6]),32);assert.equal(V.magnitude([3,4]),5);assert.deepEqual(V.normalize([3,4]),[.6,.8]);assert.equal(V.euclidean([0,0],[3,4]),5);assert.equal(V.manhattan([0,0],[3,4]),7);close(V.cosineSimilarity([1,2],[2,4]),1);close(V.cosineDistance([1,0],[0,1]),1);assert.equal(V.cosineSimilarity([0],[1]),null);assert.deepEqual(V.centroid([[1,2],[3,4]],[1,3]),[2.5,3.5]);assert.throws(()=>V.dot([1],[1,2]));assert.equal(V.dot(new Float32Array(1536).fill(2),new Float32Array(1536).fill(3)),9216);});

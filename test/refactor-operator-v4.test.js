@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {safeParse, processOperators, processOperatorsAsync, customOperators, globalOperatorNames} from '../src/modules/evaluate/operators.js';
+import {safeParse, processOperators, processOperatorsAsync, customOperators, globalOperatorNames} from '../src/core/operators.js';
 test('cached tokens never cache values or side effects', () => {
   const a={n:1}, b={n:10};
   for(const record of [a,b,a]) assert.equal(safeParse('record.n = record.n + 1',new Map([['record',record]])),record.n);

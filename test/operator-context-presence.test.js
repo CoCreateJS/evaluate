@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { evaluateSync, evaluateAsync, init, registerASTGlobals, processOperators, processOperatorsAsync } from "../src/server.js";
-import { customOperators, globalOperatorNames } from "../src/modules/evaluate/operators.js";
+import { customOperators, globalOperatorNames } from "../src/core/operators.js";
 
 const fakeServer = {
     organizationId: "server-organization",

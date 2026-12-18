@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {evaluateSync,evaluateAsync} from '../src/modules/evaluate/index.js';
+import {evaluateSync,evaluateAsync} from '../src/core/index.js';
 for (const evaluate of [evaluateSync,evaluateAsync]) {
  test(`${evaluate.name}: logical precedence and lazy branches`,async()=>{
   let calls=0; const object={value:0,bump(){calls++;return 7},get dangerous(){throw Error('unselected getter')}};

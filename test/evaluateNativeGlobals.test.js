@@ -6,7 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { evaluateSync, evaluateAsync, init, processOperators } from "../src/server.js";
-import { serverModules } from "../src/modules/evaluate/serverGlobals.js";
+import { serverModules } from "../src/core/serverGlobals.js";
 import { isomorphicSandbox } from "../src/server.js";
 
 const hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";

@@ -293,7 +293,7 @@ and the other enabled public top-level Node modules. After calling `init(server)
 `$kms` resolves to the KMS service at `server.kms`, when provided.
 Native modules load on access using Node's
 [`process.getBuiltinModule`](https://nodejs.org/api/process.html#processgetbuiltinmoduleid).
-The explicit list is in `src/modules/evaluate/serverGlobals.js`; unsupported entries
+The explicit list is in `src/core/serverGlobals.js`; unsupported entries
 such as `ffi` remain commented beside the active entries. Currently unused
 `dgram`, `sqlite`, and `repl` are also commented out and can be enabled later.
 Deprecated modules (`constants`, `domain`, `punycode`, and `sys`) are omitted.

@@ -4,8 +4,8 @@ import test from "node:test";
 globalThis.window = { location: {} };
 globalThis.localStorage = { getItem: () => null };
 
-const { evaluateSync, evaluateAsync } = await import("../src/modules/evaluate/index.js");
-const { processOperators } = await import("../src/modules/evaluate/operators.js");
+const { evaluateSync, evaluateAsync } = await import("../src/core/index.js");
+const { processOperators } = await import("../src/core/operators.js");
 
 test("backticks stringify values without evaluating the returned text again", async () => {
     for (const value of [true, false, "true", "false", 0, 12, null, undefined,

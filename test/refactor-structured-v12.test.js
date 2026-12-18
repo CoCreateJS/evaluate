@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {evaluateSync,evaluateAsync} from '../src/modules/evaluate/index.js';
+import {evaluateSync,evaluateAsync} from '../src/core/index.js';
 for(const evaluate of [evaluateSync,evaluateAsync]) {
  test(`${evaluate.name}: mixed object resolves method once and preserves receiver`,async()=>{
   let reads=0; const object={n:4,get add(){reads++;return function(x){return this.n+x}}};

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { evaluateSync, evaluateAsync, evaluateAST } from "../src/modules/evaluate/index.js";
+import { evaluateSync, evaluateAsync, evaluateAST } from "../src/core/index.js";
 
 const condition = (source, value, branch) => ({
     $if: { [source]: { $eq: { [typeof value === "number" ? `$(${value})` : value]: branch } } }

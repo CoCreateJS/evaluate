@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {resolveReference, processOperators, processOperatorsAsync} from '../src/modules/evaluate/operators.js';
+import {resolveReference, processOperators, processOperatorsAsync} from '../src/core/operators.js';
 test('reference paths preserve root identity, numeric indexes and explicit undefined',()=>{
  const object={items:[{name:'A',missing:undefined}], 'a-b':false};
  const registry=new Map([['object',object]]);

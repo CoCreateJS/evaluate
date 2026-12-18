@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {evaluateSync,evaluateAsync} from '../src/modules/evaluate/index.js';
-import {getValue,processOperators,processOperatorsAsync} from '../src/modules/evaluate/operators.js';
+import {evaluateSync,evaluateAsync} from '../src/core/index.js';
+import {getValue,processOperators,processOperatorsAsync} from '../src/core/operators.js';
 const object={firstName:'Frankie',lastName:'Pagan',quantity:10,active:true,width:25,items:[{name:'first'}],literal:'$object.quantity'};
 const cases=[['$object.firstName','Frankie'],['$object.quantity',10],['$object.active',true],['$object',object],['$object.firstName $object.lastName','Frankie Pagan'],['Hello, $object.firstName!','Hello, Frankie!'],['$(object.quantity * 5)',50],['$(object.quantity * 5)px','50px'],['width: $(object.quantity * 5)px;','width: 50px;'],['$object.firstName\t $object.lastName\n','Frankie\t Pagan\n'],['<span>$object.firstName</span>','<span>Frankie</span>'],['$object.missing $object.firstName','$object.missing Frankie'],['$object.items[0].name!','first!'],['Value: $object.literal','Value: $object.quantity'],['$object.firstName: $(object.width * 2)px','Frankie: 50px'],["'$object.firstName' $object.lastName","'$object.firstName' Pagan"]];
 for(const evaluate of [evaluateSync,evaluateAsync]) test(`${evaluate.name}: interpolation contracts`,async()=>{for(const [expression,expected] of cases) assert.equal(await evaluate({executeAST:expression,sandbox:{object}}),expected,expression);});

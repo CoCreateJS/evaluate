@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { evaluateAsync, evaluateSync } from "../src/modules/evaluate/index.js";
+import { evaluateAsync, evaluateSync } from "../src/core/index.js";
 
 test("AST preserves explicit undefined and null operators", async () => {
     const node = {};

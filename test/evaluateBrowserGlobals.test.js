@@ -17,7 +17,7 @@ globalThis.window = {
 };
 globalThis.localStorage = { getItem: () => null };
 
-const { evaluateAsync, evaluateSync } = await import("../src/modules/evaluate/index.js");
+const { evaluateAsync, evaluateSync } = await import("../src/core/index.js");
 
 const regexEnabledLabel = {
 	$if: {

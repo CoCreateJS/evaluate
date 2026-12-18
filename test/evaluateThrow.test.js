@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { evaluateAsync, evaluateSync } from '../src/modules/evaluate/index.js';
+import { evaluateAsync, evaluateSync } from '../src/core/index.js';
 
 test('AST can stop a pipeline with a defined error in sync and async execution', async () => {
     const pipeline = {

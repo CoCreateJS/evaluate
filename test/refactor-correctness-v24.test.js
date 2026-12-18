@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {processOperators,processOperatorsAsync} from '../src/modules/evaluate/operators.js';
+import {processOperators,processOperatorsAsync} from '../src/core/operators.js';
 for (const run of [processOperators,processOperatorsAsync]) {
  test(`${run.name}: nested math preflight prevents side effects`,async()=>{
   let calls=0; const registry=new Map([['object',{bump(){calls++;return 7}}]]);

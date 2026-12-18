@@ -1,4 +1,4 @@
-import {evaluateSync,evaluateAsync} from '../../src/modules/evaluate/index.js';
+import {evaluateSync,evaluateAsync} from '../../src/core/index.js';
 import {performance} from 'node:perf_hooks';
 import assert from 'node:assert/strict';
 const workloads=[

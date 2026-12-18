@@ -1,7 +1,7 @@
 import {performance} from 'node:perf_hooks';
 import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
-const mods=await Promise.all(process.argv.slice(2).map(p=>import(pathToFileURL(resolve(p,'src/modules/evaluate/index.js')))));
+const mods=await Promise.all(process.argv.slice(2).map(p=>import(pathToFileURL(resolve(p,'src/core/index.js')))));
 if(mods.length!==2) throw Error('Provide baseline and candidate repository paths');
 const cases=[['mixed scalar',{label:'x',$identity:42},{label:'x',$identity:42}],['mixed array',{label:'x','$Math.max':[1,2,3]},{label:'x','$Math.max':3}],['mixed nested',{label:'x',$identity:{a:1}},{label:'x',$identity:{a:1}}]];
 for(const [name,executeAST,expected] of cases) for(const mode of ['evaluateSync','evaluateAsync']) {

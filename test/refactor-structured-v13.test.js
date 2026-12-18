@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {evaluateSync,evaluateAsync} from '../src/modules/evaluate/index.js';
+import {evaluateSync,evaluateAsync} from '../src/core/index.js';
 for (const evaluate of [evaluateSync,evaluateAsync]) {
  test(`${evaluate.name}: literal arguments preserve text and expression exceptions`, async()=>{
   const sandbox={identity:x=>x, name:'Frankie', __OBJ_0__:42};

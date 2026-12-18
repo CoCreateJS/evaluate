@@ -1,7 +1,7 @@
 import {performance} from 'node:perf_hooks';
 import {pathToFileURL} from 'node:url';
-const old=await import(pathToFileURL(process.argv[2]+'/src/modules/evaluate/index.js'));
-const current=await import('../../src/modules/evaluate/index.js');
+const old=await import(pathToFileURL(process.argv[2]+'/src/core/index.js'));
+const current=await import('../../src/core/index.js');
 for(const mode of ['evaluateSync','evaluateAsync']) for(const [label,executeAST] of [['data',{name:'Frankie',active:true}],['wide',Object.fromEntries(Array.from({length:40},(_,i)=>['key'+i,i]))],['operator',{$identity:42}],['nested',{a:{b:{c:1}},d:{$identity:2}}],['while',{$while:false,$do:42}]]) {
  const times=[[],[]];
  for(let r=-2;r<7;r++) for(const i of (r%2===0?[0,1]:[1,0])) {

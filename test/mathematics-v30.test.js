@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Density,createCentroidAccumulator} from '@cocreate/utils';
-import {evaluateSync,evaluateAsync} from '../src/modules/evaluate/index.js';
+import {evaluateSync,evaluateAsync} from '../src/core/index.js';
 test('DBSCAN core expansion, border and noise',()=>{
  const points=[[0],[1],[2],[10],[11],[12],[50]];
  assert.deepEqual(Density.cluster(points,{radius:1,minPoints:3}),{labels:[0,0,0,1,1,1,-1],count:2});

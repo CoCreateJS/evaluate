@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Density,Vector,Spatial,createCentroidAccumulator} from '@cocreate/utils';
-import {evaluateSync,evaluateAsync} from '../src/modules/evaluate/index.js';
+import {evaluateSync,evaluateAsync} from '../src/core/index.js';
 const points=[[0,0],[1,0],[2,0],[10,0]], options={radius:1,weights:[1,2,3,4],minPoints:3};
 test('weighted neighborhoods and deterministic peak',()=>{assert.deepEqual(Density.neighborhood(points,options),[{index:0,count:2,weight:3,core:false},{index:1,count:3,weight:6,core:true},{index:2,count:2,weight:5,core:false},{index:3,count:1,weight:4,core:false}]);assert.equal(Density.peak(points,options).index,1);assert.equal(Density.peak([],options.weights?{radius:1}:options),null);});
 test('metrics, inclusive radius, validation',()=>{assert.equal(Density.neighborhood([[0,0],[1,1]],{radius:1.5,metric:'manhattan'})[0].count,1);assert.equal(Density.neighborhood([[1,0],[0,1]],{radius:1,metric:'cosine'})[0].count,2);assert.equal(Density.neighborhood([{latitude:0,longitude:179},{latitude:0,longitude:-179}],{radius:230000,metric:'spherical'})[0].count,2);assert.throws(()=>Density.neighborhood([[0]],{radius:1,metric:'cosine'}));assert.throws(()=>Density.neighborhood([[1],[1,2]],{radius:1}));assert.throws(()=>Density.neighborhood(points,{radius:-1}));});

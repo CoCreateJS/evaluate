@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { evaluateAsync, evaluateSync } from '../src/modules/evaluate/index.js';
+import { evaluateAsync, evaluateSync } from '../src/core/index.js';
 
 for (const execute of [evaluateSync, evaluateAsync]) {
     test(`${execute.name}: dotted destination receives a nested call result`, async () => {

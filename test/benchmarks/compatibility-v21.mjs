@@ -1,5 +1,5 @@
-import {processOperators,processOperatorsAsync,safeParse} from '../../src/modules/evaluate/operators.js';
-import {evaluateSync,evaluateAsync} from '../../src/modules/evaluate/index.js';
+import {processOperators,processOperatorsAsync,safeParse} from '../../src/core/operators.js';
+import {evaluateSync,evaluateAsync} from '../../src/core/index.js';
 import {isDeepStrictEqual} from 'node:util';
 for(const run of [processOperators,processOperatorsAsync]) {
  for(const [expr,exclude,expected,expectedCalls] of [

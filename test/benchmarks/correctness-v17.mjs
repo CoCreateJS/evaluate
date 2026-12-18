@@ -1,4 +1,4 @@
-import {evaluateSync,evaluateAsync} from '../../src/modules/evaluate/index.js';
+import {evaluateSync,evaluateAsync} from '../../src/core/index.js';
 import assert from 'node:assert/strict';
 for(const evaluate of [evaluateSync,evaluateAsync]){
  for(const [expression,expected,expectedCalls] of [['$(true || false && false)',true,0],['$(false && object.bump())',false,0],['$(true || object.bump())',true,0],['$(true ? 1 : object.bump())',1,0]]){

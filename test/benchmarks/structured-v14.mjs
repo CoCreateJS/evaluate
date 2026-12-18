@@ -1,7 +1,7 @@
 import {performance} from 'node:perf_hooks';
 import {pathToFileURL} from 'node:url';
-const old=await import(pathToFileURL(process.argv[2]+'/src/modules/evaluate/index.js'));
-const current=await import('../../src/modules/evaluate/index.js');
+const old=await import(pathToFileURL(process.argv[2]+'/src/core/index.js'));
+const current=await import('../../src/core/index.js');
 for(const mode of ['evaluateSync','evaluateAsync']) for(const [label,body] of [['literal',42],['reference','$item'],['call',{$identity:'$item'}]]) {
  const sandbox={items:Array.from({length:1000},(_,i)=>i),identity:x=>x};
  const executeAST={$for:{$items:{item:body}}};

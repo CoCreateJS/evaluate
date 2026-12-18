@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {processOperators,processOperatorsAsync} from '../src/modules/evaluate/operators.js';
+import {processOperators,processOperatorsAsync} from '../src/core/operators.js';
 for(const run of [processOperators,processOperatorsAsync]) test(`${run.name}: incomplete outer math skips nested calls`,async()=>{
  let calls=0;const registry=new Map([['object',{bump(){calls++;return 7}}]]);
  for(const expression of ['$( $(object.bump()) +','$ ( $(object.bump()) +']) {assert.equal(await run(null,expression,[],null,[],registry),'');assert.equal(calls,0);}

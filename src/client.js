@@ -1,5 +1,5 @@
-export { evaluateSync, evaluateAsync, evaluateAST, registerOperators as registerASTGlobals, resolveExecution, isomorphicSandbox } from "./modules/evaluate/index.js";
-export { processOperators, processOperatorsAsync, customOperators } from "./modules/evaluate/operators.js";
+export { evaluateSync, evaluateAsync, evaluateAST, registerOperators as registerASTGlobals, resolveExecution, isomorphicSandbox } from "./core/index.js";
+export { processOperators, processOperatorsAsync, customOperators } from "./core/operators.js";
 
-import { evaluateAsync } from "./modules/evaluate/index.js";
+import { evaluateAsync } from "./core/index.js";
 export default evaluateAsync;

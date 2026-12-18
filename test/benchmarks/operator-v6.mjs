@@ -1,5 +1,5 @@
 import {performance} from 'node:perf_hooks';
-const mods=await Promise.all(process.argv.slice(2).map(p=>import(new URL(p+'/src/modules/evaluate/operators.js','file://'+process.cwd()+'/').href)));
+const mods=await Promise.all(process.argv.slice(2).map(p=>import(new URL(p+'/src/core/operators.js','file://'+process.cwd()+'/').href)));
 if(mods.length!==2)throw Error('Pass two repository paths');
 const payload=JSON.stringify({items:Array.from({length:100},(_,i)=>({id:i,name:'example, value'}))});
 for(const m of mods){m.customOperators.set('$v6echo',x=>x);m.globalOperatorNames.add('$v6echo');}

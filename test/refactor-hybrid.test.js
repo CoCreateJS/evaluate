@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateSync, evaluateAsync } from '../src/modules/evaluate/index.js';
-import { getValue } from '../src/modules/evaluate/operators.js';
+import { evaluateSync, evaluateAsync } from '../src/core/index.js';
+import { getValue } from '../src/core/operators.js';
 
 for (const evaluate of [evaluateSync, evaluateAsync]) {
     test(`${evaluate.name}: hybrid order calculation and assignment`, async () => {
