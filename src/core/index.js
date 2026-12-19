@@ -410,7 +410,8 @@ function resolveConditionalValueSync(value, context) {
 
 async function resolveConditionalValueAsync(value, context) {
     if (typeof value === "string" && value.startsWith("$")) {
-        const scoped = resolveReference(value, context.registry, context.sandbox);
+        let scoped = resolveReference(value, context.registry, context.sandbox, false, true);
+        if (scoped instanceof Promise) scoped = await scoped;
         if (scoped.found || /^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(value)) {
             return scoped.value;
         }
@@ -454,7 +455,7 @@ async function selectConditionalBranchAsync({ definition, evaluate, exists }) {
     }
 
     const sourceValue = await evaluate(source);
-    const sourceExists = exists(source);
+    const sourceExists = operator === "$exists" ? await exists(source) : false;
     for (const [condition, branch] of Object.entries(branches)) {
         if (condition === "$else") continue;
 
@@ -870,7 +871,7 @@ async function executeAsync({ executeAST, sandbox, node, registry, sequential = 
             const selected = await selectConditionalBranchAsync({
                 definition: getIfDefinition(targetNode[structuralKey], structuralKey),
                 evaluate: (value) => resolveConditionalValueAsync(value, context),
-                exists: (value) => resolveReference(value, registry, sandbox).found
+                exists: async (value) => (await resolveReference(value, registry, sandbox, false, true)).found
             });
             return selected.found
                 ? await executeAsync({ executeAST: selected.branch, ...context })
@@ -962,7 +963,8 @@ async function executeAsync({ executeAST, sandbox, node, registry, sequential = 
         if (structuralKey?.startsWith("$")) {
             const key = structuralKey;
 
-            const resolvedOperator = resolveReference(key, registry, sandbox, true);
+            let resolvedOperator = resolveReference(key, registry, sandbox, true, true);
+            if (resolvedOperator instanceof Promise) resolvedOperator = await resolvedOperator;
             if (resolvedOperator.found || resolvedOperator.assignmentScope) {
                 return await invokeOperatorAsync(key, resolvedOperator, targetNode[key], sandbox, node, registry, sequential);
             }
@@ -984,7 +986,8 @@ async function executeAsync({ executeAST, sandbox, node, registry, sequential = 
             }
 
             if (key.startsWith("$")) {
-                const operator = resolveReference(key, registry, sandbox, true);
+                let operator = resolveReference(key, registry, sandbox, true, true);
+                if (operator instanceof Promise) operator = await operator;
                 if (
                     typeof operator.value === "function" ||
                     operator.assignmentScope
@@ -1066,7 +1069,11 @@ async function resolveInlinePlaceholdersAsync(str, { sandbox, node, registry, se
     while ((match = regex.exec(str)) !== null) {
         const placeholder = match[0];
         const variablePath = match[1];
-        if (isUnresolvedReference(variablePath, registry, sandbox)) continue;
+        if (/^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(variablePath)) {
+            let reference = resolveReference(variablePath, registry, sandbox, false, true);
+            if (reference instanceof Promise) reference = await reference;
+            if (!reference.found || reference.value === variablePath) continue;
+        }
         const evaluatedValue = await executeAsync({ executeAST: variablePath, sandbox, node, registry, sequential });
         const replacement = typeof evaluatedValue === 'object' ? JSON.stringify(evaluatedValue) : String(evaluatedValue);
         result = result.replace(placeholder, replacement);
