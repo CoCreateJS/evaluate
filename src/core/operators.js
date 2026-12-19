@@ -21,6 +21,7 @@ import { queryElements } from "@cocreate/utils/queryElements";
 import { browserGlobals } from "./browserGlobals.js";
 import { sharedGlobals } from "./sharedGlobals.js";
 import { registerOperators } from "./globalOperators.js";
+import { resolveLazy } from "./lazy.js";
 
 const isBrowser = typeof window !== "undefined";
 
@@ -59,15 +60,22 @@ function isList(value) {
         (typeof HTMLCollection !== "undefined" && value instanceof HTMLCollection);
 }
 
-function readPath(value, path, project = false) {
-    let owner;
-    for (const property of path) {
+function readPath(value, path, project = false, lazy = false, index = 0, owner) {
+    for (; index < path.length; index++) {
         if (value == null) return { found: false, value: undefined };
+        const property = path[index];
         owner = value;
         if (project && isList(value) && !(property in value)) {
             value = Array.from(value, item => item ? item[property] : undefined);
         } else {
-            if (!project && !(property in Object(value))) return { found: false, value: undefined };
+            if (!(property in Object(value))) {
+                if (lazy) {
+                    const pending = resolveLazy(owner, property);
+                    if (pending) return pending.then(value =>
+                        readPath(value, path, project, lazy, index + 1, owner));
+                }
+                if (!project) return { found: false, value: undefined };
+            }
             value = value[property];
         }
     }
@@ -1312,7 +1320,7 @@ async function resumeOperators(element, result, exclude, parent, objectRegistry,
 
 // Shared AST reference lookup. Operation keys may resolve registered operators
 // and missing assignment destinations; plain references do not.
-export function resolveReference(expression, registry, sandbox, operation = false) {
+export function resolveReference(expression, registry, sandbox, operation = false, lazy = false) {
     if (typeof expression !== "string" || (operation ? !expression.startsWith("$") : !/^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(expression))) {
         return { found: false, value: undefined };
     }
@@ -1329,7 +1337,8 @@ export function resolveReference(expression, registry, sandbox, operation = fals
     else return { found: false, value: undefined };
     const assignmentScope = operation && path.length && value !== null &&
         (typeof value === "object" || typeof value === "function") ? { [root]: value } : undefined;
-    const resolved = readPath(value, path);
+    const resolved = readPath(value, path, false, lazy);
+    if (resolved instanceof Promise) return resolved.then(reference => ({ ...reference, assignmentScope }));
     return { ...resolved, assignmentScope };
 }
 
