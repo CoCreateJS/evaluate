@@ -590,7 +590,13 @@ function createASTFunction(expression, { sandbox, node, registry }) {
         }
     };
     const callback = isAsync
-        ? async function (...args) { return execute(this, args); }
+        ? async function (...args) {
+            try {
+                return await execute(this, args);
+            } catch (control) {
+                return finishControl(control);
+            }
+        }
         : function (...args) { return execute(this, args); };
 
     return { callback, bind };
