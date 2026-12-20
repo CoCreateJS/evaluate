@@ -1146,9 +1146,13 @@ export function unpackTokens(val, registry) {
     return val;
 }
 
-async function unpackTokensAsync(val, registry) {
+function unpackTokensAsync(val, registry) {
     if (typeof val !== "string" || !val.includes("__OBJ_")) return val;
     if (/^__OBJ_\d+__$/.test(val) && registry.has(val)) return registry.get(val);
+    return unpackEmbeddedTokensAsync(val, registry);
+}
+
+async function unpackEmbeddedTokensAsync(val, registry) {
     let result = "", end = 0;
     for (const match of val.matchAll(/__OBJ_\d+__(?:\.[a-zA-Z0-9_]+)*(?:\([^)]*\))?/g)) {
         result += val.slice(end, match.index);
