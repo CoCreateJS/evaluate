@@ -889,9 +889,7 @@ function executeStructuredEntries(targetNode, keys, context, asyncMode) {
             if (value.startsWith("$") && !reservedDataKey(value)) {
                 value = executeRecursive({ executeAST: value, ...context }, asyncMode);
             } else if (value.includes("{{") && value.includes("}}")) {
-                value = resolveInlinePlaceholders(value, context,
-                    options => executeRecursive(options, asyncMode),
-                    input => resolveReference(input, registry, sandbox, false, asyncMode));
+                value = resolveInlinePlaceholders(value, context, asyncMode);
             }
         } else if (Array.isArray(value) || (typeof value === "object" && value !== null)) {
             value = executeRecursive({ executeAST: value, ...context }, asyncMode);
@@ -923,9 +921,7 @@ function executeStructuredEntries(targetNode, keys, context, asyncMode) {
 
     function resolveOrdinaryKey(index, key) {
         if (!key.includes("{{") || !key.includes("}}")) return resolveValue(index, key, key);
-        const resolved = resolveInlinePlaceholders(key, context,
-            options => executeRecursive(options, asyncMode),
-            input => resolveReference(input, registry, sandbox, false, asyncMode));
+        const resolved = resolveInlinePlaceholders(key, context, asyncMode);
         return continuationFor(resolved, asyncMode, finalKey =>
             resolveValue(index, key, typeof finalKey === "string" || typeof finalKey === "number" ? String(finalKey) : key));
     }
@@ -1000,7 +996,6 @@ function executeArray(items, context, asyncMode) {
 }
 
 function executeOrdinaryObject(target, keys, context, asyncMode) {
-    const execute = options => executeRecursive(options, asyncMode);
     const resolvedObject = {};
     function assign(index, finalKey, finalValue) {
         resolvedObject[finalKey] = finalValue;
@@ -1011,16 +1006,14 @@ function executeOrdinaryObject(target, keys, context, asyncMode) {
     function resolveValue(index, key, finalKey) {
         let value = target[key];
         if (typeof value === "string") {
-            if (value.startsWith("$") && !reservedDataKey(value)) value = execute({ ...context, executeAST: value });
-            else if (value.includes("{{") && value.includes("}}")) value = resolveInlinePlaceholders(value, context, execute,
-                input => resolveReference(input, context.registry, context.sandbox, false, asyncMode));
-        } else if (Array.isArray(value) || (typeof value === "object" && value !== null)) value = execute({ ...context, executeAST: value });
+            if (value.startsWith("$") && !reservedDataKey(value)) value = executeRecursive({ ...context, executeAST: value }, asyncMode);
+            else if (value.includes("{{") && value.includes("}}")) value = resolveInlinePlaceholders(value, context, asyncMode);
+        } else if (Array.isArray(value) || (typeof value === "object" && value !== null)) value = executeRecursive({ ...context, executeAST: value }, asyncMode);
         return continuationFor(value, asyncMode, result => assign(index, finalKey, result));
     }
     function resolveKey(index, key) {
         if (!key.includes("{{") || !key.includes("}}")) return resolveValue(index, key, key);
-        const value = resolveInlinePlaceholders(key, context, execute,
-            input => resolveReference(input, context.registry, context.sandbox, false, asyncMode));
+        const value = resolveInlinePlaceholders(key, context, asyncMode);
         return continuationFor(value, asyncMode, result =>
             resolveValue(index, key, typeof result === "string" || typeof result === "number" ? String(result) : key));
     }
@@ -1030,7 +1023,7 @@ function executeOrdinaryObject(target, keys, context, asyncMode) {
     return next(0);
 }
 
-function resolveInlinePlaceholders(str, context, execute, reference) {
+function resolveInlinePlaceholders(str, context, asyncMode) {
     let result = str;
     const regex = /\{\{\s*([\w\W]+?)\s*\}\}/g;
 
@@ -1043,9 +1036,9 @@ function resolveInlinePlaceholders(str, context, execute, reference) {
         let match;
         while ((match = regex.exec(str)) !== null) {
             const [placeholder, variablePath] = match;
-            const evaluate = () => execute({ executeAST: variablePath, ...context });
+            const evaluate = () => executeRecursive({ executeAST: variablePath, ...context }, asyncMode);
             if (/^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(variablePath)) {
-                const resolved = reference(variablePath);
+                const resolved = resolveReference(variablePath, context.registry, context.sandbox, false, asyncMode);
                 if (resolved instanceof Promise) {
                     return resolved.then(value => {
                         if (!value.found || value.value === variablePath) return next();
