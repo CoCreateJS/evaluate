@@ -1152,8 +1152,11 @@ async function unpackTokensAsync(val, registry) {
     let result = "", end = 0;
     for (const match of val.matchAll(/__OBJ_\d+__(?:\.[a-zA-Z0-9_]+)*(?:\([^)]*\))?/g)) {
         result += val.slice(end, match.index);
-        const parsed = await safeParseDeferred(match[0], registry, new Map(), true);
         const base = match[0].match(/^__OBJ_\d+__/)[0];
+        let parsed = match[0] === base
+            ? registry.get(base)
+            : safeParseDeferred(match[0], registry, new Map(), true);
+        if (parsed instanceof Promise) parsed = await parsed;
         const value = parsed ?? registry.get(base);
         result += value === undefined ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
         end = match.index + match[0].length;
