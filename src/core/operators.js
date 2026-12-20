@@ -657,12 +657,13 @@ function safeParseDeferred(expression, registry = new Map(), deferred, lazy = fa
     // Syntax validation never resolves bindings or suspends.
     if (safeParse(currentExpr, registry, true) !== true) return null;
     try {
-        const result = finish(parse());
+        const result = parse();
         const complete = value => peek() === undefined ? unref(value) : null;
-        return result instanceof Promise ? result.then(complete).catch(error => {
+        if (!isSuspension(result)) return complete(result);
+        return finish(result).then(complete).catch(error => {
             console.warn(`safeParse error: ${error.message} (Expr: "${expression}")`, error);
             return null;
-        }) : complete(result);
+        });
     } catch (error) {
         console.warn(`safeParse error: ${error.message} (Expr: "${expression}")`, error);
         return null;
