@@ -402,14 +402,18 @@ function resolveConditionalValue(value, context, asyncMode) {
         const resolved = resolveReference(value, context.registry, context.sandbox, false, asyncMode);
         const read = scoped => {
             if (scoped.found || /^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(value)) {
-                return scoped.value;
+                return asyncMode ? toExecutionPromise(scoped.value) || scoped.value : scoped.value;
             }
-            return executeRecursive({ executeAST: value, ...context }, asyncMode);
+            return resolveConditionalResult(executeRecursive({ executeAST: value, ...context }, asyncMode), asyncMode);
         };
         return resolved instanceof Promise ? resolved.then(read) : read(resolved);
     }
 
-    return executeRecursive({ executeAST: value, ...context }, asyncMode);
+    return resolveConditionalResult(executeRecursive({ executeAST: value, ...context }, asyncMode), asyncMode);
+}
+
+function resolveConditionalResult(value, asyncMode) {
+    return asyncMode ? toExecutionPromise(value) || value : value;
 }
 
 function isConditionalKey(key) {
