@@ -465,26 +465,22 @@ function selectConditionalBranch({ definition, evaluate, exists }) {
         : resolveExists(sourceValue);
 }
 
-function resolveNullishSync(values, context) {
+function resolveNullish(values, context, resolve) {
     if (!Array.isArray(values)) {
         throw new TypeError("AST '$null' requires an array of candidate values.");
     }
 
-    for (const value of values) {
-        const resolved = resolveConditionalValueSync(value, context);
-        if (resolved !== null && resolved !== undefined) return resolved;
+    function next(index = 0) {
+        for (; index < values.length; index++) {
+            const resolved = resolve(values[index], context);
+            if (resolved instanceof Promise) {
+                return resolved.then(value => value ?? next(index + 1));
+            }
+            if (resolved !== null && resolved !== undefined) return resolved;
+        }
     }
-}
 
-async function resolveNullishAsync(values, context) {
-    if (!Array.isArray(values)) {
-        throw new TypeError("AST '$null' requires an array of candidate values.");
-    }
-
-    for (const value of values) {
-        const resolved = await resolveConditionalValueAsync(value, context);
-        if (resolved !== null && resolved !== undefined) return resolved;
-    }
+    return next();
 }
 
 // Preserve structural dispatch and validation for keys previously re-entering the AST.
@@ -581,7 +577,7 @@ function executeSync({ executeAST, sandbox, node, registry, sequential = false }
         }
 
         if (structuralKey === "$null") {
-            return resolveNullishSync(targetNode.$null, { sandbox, node, registry, sequential });
+            return resolveNullish(targetNode.$null, { sandbox, node, registry, sequential }, resolveConditionalValueSync);
         }
 
         if (structuralKey === "$await") {
@@ -709,7 +705,7 @@ function executeSync({ executeAST, sandbox, node, registry, sequential = false }
                     finalKey = String(resolvedKey);
                 }
             } else if (key.includes('{{') && key.includes('}}')) {
-                finalKey = resolveInlinePlaceholdersSync(key, { sandbox, node, registry, sequential });
+                finalKey = resolveInlinePlaceholders(key, { sandbox, node, registry, sequential }, executeSync, value => resolveReference(value, registry, sandbox));
             }
 
             let finalValue = targetNode[key];
@@ -717,7 +713,7 @@ function executeSync({ executeAST, sandbox, node, registry, sequential = false }
                 if (finalValue.startsWith("$") && !reservedDataKey(finalValue)) {
                     finalValue = executeSync({ executeAST: finalValue, sandbox, node, registry, sequential });
                 } else if (finalValue.includes('{{') && finalValue.includes('}}')) {
-                    finalValue = resolveInlinePlaceholdersSync(finalValue, { sandbox, node, registry, sequential });
+                    finalValue = resolveInlinePlaceholders(finalValue, { sandbox, node, registry, sequential }, executeSync, value => resolveReference(value, registry, sandbox));
                 }
             } else if (Array.isArray(finalValue) || (typeof finalValue === "object" && finalValue !== null)) {
                 finalValue = executeSync({ executeAST: finalValue, sandbox, node, registry, sequential });
@@ -835,7 +831,7 @@ async function executeAsync({ executeAST, sandbox, node, registry, sequential = 
         }
 
         if (structuralKey === "$null") {
-            return await resolveNullishAsync(targetNode.$null, { sandbox, node, registry, sequential });
+            return await resolveNullish(targetNode.$null, { sandbox, node, registry, sequential }, resolveConditionalValueAsync);
         }
 
         if (structuralKey === "$await") {
@@ -1004,7 +1000,7 @@ async function executeAsync({ executeAST, sandbox, node, registry, sequential = 
                     finalKey = String(resolvedKey);
                 }
             } else if (key.includes('{{') && key.includes('}}')) {
-                finalKey = await resolveInlinePlaceholdersAsync(key, { sandbox, node, registry, sequential });
+                finalKey = await resolveInlinePlaceholders(key, { sandbox, node, registry, sequential }, executeAsync, value => resolveReference(value, registry, sandbox, false, true));
             }
 
             let finalValue = targetNode[key];
@@ -1012,7 +1008,7 @@ async function executeAsync({ executeAST, sandbox, node, registry, sequential = 
                 if (finalValue.startsWith("$") && !reservedDataKey(finalValue)) {
                     finalValue = await executeAsync({ executeAST: finalValue, sandbox, node, registry, sequential });
                 } else if (finalValue.includes('{{') && finalValue.includes('}}')) {
-                    finalValue = await resolveInlinePlaceholdersAsync(finalValue, { sandbox, node, registry, sequential });
+                    finalValue = await resolveInlinePlaceholders(finalValue, { sandbox, node, registry, sequential }, executeAsync, value => resolveReference(value, registry, sandbox, false, true));
                 }
             } else if (Array.isArray(finalValue) || (typeof finalValue === "object" && finalValue !== null)) {
                 finalValue = await executeAsync({ executeAST: finalValue, sandbox, node, registry, sequential });
@@ -1034,46 +1030,46 @@ async function executeAsync({ executeAST, sandbox, node, registry, sequential = 
     return targetNode;
 }
 
-function resolveInlinePlaceholdersSync(str, { sandbox, node, registry, sequential }) {
+function resolveInlinePlaceholders(str, context, execute, reference) {
     let result = str;
     const regex = /\{\{\s*([\w\W]+?)\s*\}\}/g;
-    let match;
 
-    while ((match = regex.exec(str)) !== null) {
-        const placeholder = match[0];
-        const variablePath = match[1];
-        if (isUnresolvedReference(variablePath, registry, sandbox)) continue;
-        const evaluatedValue = executeSync({ executeAST: variablePath, sandbox, node, registry, sequential });
-        const replacement = typeof evaluatedValue === 'object' ? JSON.stringify(evaluatedValue) : String(evaluatedValue);
+    function replace(placeholder, value) {
+        const replacement = typeof value === "object" ? JSON.stringify(value) : String(value);
         result = result.replace(placeholder, replacement);
     }
-    return result;
-}
 
-async function resolveInlinePlaceholdersAsync(str, { sandbox, node, registry, sequential }) {
-    let result = str;
-    const regex = /\{\{\s*([\w\W]+?)\s*\}\}/g;
-    let match;
-
-    while ((match = regex.exec(str)) !== null) {
-        const placeholder = match[0];
-        const variablePath = match[1];
-        if (/^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(variablePath)) {
-            let reference = resolveReference(variablePath, registry, sandbox, false, true);
-            if (reference instanceof Promise) reference = await reference;
-            if (!reference.found || reference.value === variablePath) continue;
+    function next() {
+        let match;
+        while ((match = regex.exec(str)) !== null) {
+            const [placeholder, variablePath] = match;
+            const evaluate = () => execute({ executeAST: variablePath, ...context });
+            if (/^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(variablePath)) {
+                const resolved = reference(variablePath);
+                if (resolved instanceof Promise) {
+                    return resolved.then(value => {
+                        if (!value.found || value.value === variablePath) return next();
+                        return Promise.resolve(evaluate()).then(value => {
+                            replace(placeholder, value);
+                            return next();
+                        });
+                    });
+                }
+                if (!resolved.found || resolved.value === variablePath) continue;
+            }
+            const value = evaluate();
+            if (value instanceof Promise) {
+                return value.then(value => {
+                    replace(placeholder, value);
+                    return next();
+                });
+            }
+            replace(placeholder, value);
         }
-        const evaluatedValue = await executeAsync({ executeAST: variablePath, sandbox, node, registry, sequential });
-        const replacement = typeof evaluatedValue === 'object' ? JSON.stringify(evaluatedValue) : String(evaluatedValue);
-        result = result.replace(placeholder, replacement);
+        return result;
     }
-    return result;
-}
 
-function isUnresolvedReference(expression, registry, sandbox) {
-    if (!/^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(expression)) return false;
-    const reference = resolveReference(expression, registry, sandbox);
-    return !reference.found || reference.value === expression;
+    return next();
 }
 
 export async function evaluateAST({ node, executeAST, payload, sandbox = {}, scope } = {}) {
