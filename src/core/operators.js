@@ -964,26 +964,36 @@ export function unpackTokens(val, registry, lazy = false) {
             ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
         end = match.index + match[0].length;
     }
-    function next() {
-        for (const match of matches) {
+    let match, base, parsed;
+    function advance() {
+        let item;
+        while (!(item = matches.next()).done) {
+            match = item.value;
             result += val.slice(end, match.index);
-            const base = match[0].match(/^__OBJ_\d+__/)[0];
-            const parsed = lazy
+            base = match[0].match(/^__OBJ_\d+__/)[0];
+            parsed = lazy
                 ? match[0] === base ? registry.get(base) : safeParseDeferred(match[0], registry, new Map(), true)
                 : safeParse(match[0], registry);
             if (lazy && parsed != null && (typeof parsed === "object" || typeof parsed === "function")) {
+                if (parsed instanceof Promise && Object.getPrototypeOf(parsed) === Promise.prototype &&
+                    parsed.then === Promise.prototype.then) return parsed;
                 let then;
                 try { then = parsed.then; } catch (error) { return Promise.reject(error); }
-                if (typeof then === "function") {
-                    return new Promise((resolve, reject) => Reflect.apply(then, parsed, [resolve, reject]))
-                        .then(value => { append(match, base, value); return next(); });
-                }
+                if (typeof then === "function")
+                    return new Promise((resolve, reject) => Reflect.apply(then, parsed, [resolve, reject]));
             }
             append(match, base, parsed);
         }
+    }
+    async function resume(pending) {
+        do {
+            append(match, base, await pending);
+            pending = advance();
+        } while (pending);
         return result + val.slice(end);
     }
-    return next();
+    const pending = advance();
+    return pending ? resume(pending) : result + val.slice(end);
 }
 
 function resolveOperator(element, operator, args, parent, params, objectRegistry, exclude, lazy) {
