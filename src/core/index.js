@@ -353,9 +353,16 @@ function executeForLoop({ body, variable, shouldAwait }, source, context, asyncM
             : "AST '$for' source is not synchronously iterable.");
     }
 
-    const iterator = Reflect.apply(iteratorMethod, source, []);
     const awaitIteratorClose = shouldAwait;
+    const isLiteralBody = literalArrayItem(body);
     let result;
+
+    if (!shouldAwait && isLiteralBody) {
+        for (const value of source) result = body;
+        return result;
+    }
+
+    const iterator = Reflect.apply(iteratorMethod, source, []);
 
     function closeWith(action) {
         if (!iterator || typeof iterator.return !== "function") return action();
@@ -427,7 +434,7 @@ function executeForLoop({ body, variable, shouldAwait }, source, context, asyncM
                 const pending = toExecutionPromise(item) || Promise.resolve(item);
                 return pending.then(next => {
                     if (next.done) return result;
-                    if (literalArrayItem(body)) {
+                    if (isLiteralBody) {
                         result = body;
                         return step();
                     }
@@ -439,7 +446,7 @@ function executeForLoop({ body, variable, shouldAwait }, source, context, asyncM
             }
 
             if (item.done) return result;
-            if (literalArrayItem(body)) {
+            if (isLiteralBody) {
                 result = body;
                 continue;
             }
