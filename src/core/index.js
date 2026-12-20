@@ -754,21 +754,23 @@ function requiresStructuralDispatch(key) {
         key === "$function" || key === "$async" || key === "$for";
 }
 
-function invokeOperator(key, resolvedOperator, param, sandbox, node, registry, sequential, execute, async) {
-    const invoke = value => invokeStructured(key, resolvedOperator, value, { node, registry, async });
+function invokeOperator(key, resolvedOperator, param, context, asyncMode) {
+    const invoke = value => invokeStructured(key, resolvedOperator, value, {
+        node: context.node,
+        registry: context.registry,
+        async: asyncMode
+    });
     if (literalArgument(param)) return invoke(param);
 
-    const { nestedSandbox, nestedRegistry } = createNestedScope(sandbox, registry);
-    const evaluatedParam = execute({
+    const { nestedSandbox, nestedRegistry } = createNestedScope(context.sandbox, context.registry);
+    const evaluatedParam = executeRecursive({
         executeAST: param,
         sandbox: nestedSandbox,
-        node,
+        node: context.node,
         registry: nestedRegistry,
-        sequential
-    });
-    return async && evaluatedParam instanceof Promise
-        ? evaluatedParam.then(invoke)
-        : invoke(evaluatedParam);
+        sequential: context.sequential
+    }, asyncMode);
+    return continuationFor(evaluatedParam, asyncMode, invoke);
 }
 
 function executeSync(options = {}) { return executeRecursive(options, false); }
@@ -805,6 +807,18 @@ function executeRecursive({ executeAST, sandbox, node, registry, sequential = fa
     if (structuralKey === "$return") {
         return executeReturn(targetNode.$return, context, asyncMode);
     }
+    if (structuralKey === "$null") return resolveNullish(targetNode.$null, context, asyncMode);
+    if (structuralKey === "$await") {
+        if (!asyncMode) throw new Error("AST '$await' requires evaluateAsync.");
+        const awaited = executeRecursive({ executeAST: targetNode.$await, ...context }, true);
+        return (async () => await awaited)();
+    }
+    if (structuralKey === "$function" || structuralKey === "$async") {
+        const { callback, bind } = createASTFunction(targetNode, context);
+        if (bind === undefined) return callback;
+        const thisArg = executeRecursive({ executeAST: bind, ...context }, asyncMode);
+        return continuationFor(thisArg, asyncMode, value => callback.bind(value));
+    }
     if (structuralKey === "$for") {
         return executeLoop(targetNode, keys, context, asyncMode);
     }
@@ -813,8 +827,7 @@ function executeRecursive({ executeAST, sandbox, node, registry, sequential = fa
         return executeLoop(targetNode, keys, context, asyncMode);
     }
     if (executionKind) {
-        const complexContext = { executeAST: targetNode, sandbox, node, registry, sequential };
-        return asyncMode ? executeControlAsync(complexContext) : executeControlSync(complexContext);
+        return executeStructuredObject(targetNode, keys, context, asyncMode);
     }
     return executeOrdinaryObject(targetNode, keys, context, asyncMode ? executeAsync : executeSync, asyncMode);
 }
@@ -833,6 +846,97 @@ function requiresComplexExecution(keys) {
         }
     }
     return isLoop ? "loop" : isComplex;
+}
+
+function executeStructuredObject(targetNode, keys, context, asyncMode) {
+    const { sandbox, node, registry, sequential } = context;
+    const structuralKey = keys.length === 1 ? keys[0] : undefined;
+    if (structuralKey?.startsWith("$") && structuralKey.includes(".$")) {
+        throw new Error(`AST operators must be composed as nested objects, not '${structuralKey}'.`);
+    }
+
+    if (structuralKey?.startsWith("$")) {
+        const resolved = resolveReference(structuralKey, registry, sandbox, true, asyncMode);
+        return continuationFor(resolved, asyncMode, operator =>
+            operator.found || operator.assignmentScope
+                ? invokeOperator(structuralKey, operator, targetNode[structuralKey], context, asyncMode)
+                : executeStructuredEntries(targetNode, keys, context, asyncMode));
+    }
+
+    return executeStructuredEntries(targetNode, keys, context, asyncMode);
+}
+
+function executeStructuredEntries(targetNode, keys, context, asyncMode) {
+    const { sandbox, node, registry, sequential } = context;
+    const resolvedObject = {};
+
+    function assign(index, key, finalKey, value) {
+        resolvedObject[finalKey] = value;
+        registry.set(finalKey, value);
+        if (sandbox && typeof sandbox === "object") sandbox[finalKey] = value;
+        return next(index + 1);
+    }
+
+    function resolveValue(index, key, finalKey) {
+        let value = targetNode[key];
+        if (typeof value === "string") {
+            if (value.startsWith("$") && !reservedDataKey(value)) {
+                value = executeRecursive({ executeAST: value, ...context }, asyncMode);
+            } else if (value.includes("{{") && value.includes("}}")) {
+                value = resolveInlinePlaceholders(value, context,
+                    options => executeRecursive(options, asyncMode),
+                    input => resolveReference(input, registry, sandbox, false, asyncMode));
+            }
+        } else if (Array.isArray(value) || (typeof value === "object" && value !== null)) {
+            value = executeRecursive({ executeAST: value, ...context }, asyncMode);
+        }
+        return continuationFor(value, asyncMode, result => assign(index, key, finalKey, result));
+    }
+
+    function resolveKey(index, key) {
+        if (key === "$break" || key === "$continue") throwLoopControl(key);
+        if (key === "$return") return executeReturn(targetNode[key], context, asyncMode);
+
+        if (key.startsWith("$")) {
+            const resolved = resolveReference(key, registry, sandbox, true, asyncMode);
+            return continuationFor(resolved, asyncMode, operator => {
+                if (typeof operator.value === "function" || operator.assignmentScope) {
+                    if (requiresStructuralDispatch(key)) {
+                        const result = executeRecursive({ executeAST: { [key]: targetNode[key] }, ...context }, asyncMode);
+                        return continuationFor(result, asyncMode, value => assign(index, key, key, value));
+                    }
+                    const result = invokeOperator(key, operator, targetNode[key], context, asyncMode);
+                    return continuationFor(result, asyncMode, value => assign(index, key, key, value));
+                }
+                return resolveDynamicKey(index, key);
+            });
+        }
+
+        return resolveOrdinaryKey(index, key);
+    }
+
+    function resolveOrdinaryKey(index, key) {
+        if (!key.includes("{{") || !key.includes("}}")) return resolveValue(index, key, key);
+        const resolved = resolveInlinePlaceholders(key, context,
+            options => executeRecursive(options, asyncMode),
+            input => resolveReference(input, registry, sandbox, false, asyncMode));
+        return continuationFor(resolved, asyncMode, finalKey =>
+            resolveValue(index, key, typeof finalKey === "string" || typeof finalKey === "number" ? String(finalKey) : key));
+    }
+
+    function resolveDynamicKey(index, key) {
+        if (!key.startsWith("$") || reservedDataKey(key)) return resolveOrdinaryKey(index, key);
+        const resolvedKey = executeRecursive({ executeAST: key, ...context }, asyncMode);
+        return continuationFor(resolvedKey, asyncMode, finalKey =>
+            resolveValue(index, key,
+                typeof finalKey === "string" || typeof finalKey === "number" ? String(finalKey) : key));
+    }
+
+    function next(index) {
+        return index < keys.length ? resolveKey(index, keys[index]) : resolvedObject;
+    }
+
+    return next(0);
 }
 
 function toExecutionPromise(value) {
@@ -919,204 +1023,6 @@ function executeOrdinaryObject(target, keys, context, execute, asyncMode) {
     return next(0);
 }
 
-function executeControlSync({ executeAST, sandbox, node, registry, sequential = false } = {}) {
-    const targetNode = executeAST;
-    const keys = Object.keys(targetNode);
-        const structuralKey = keys.length === 1 ? keys[0] : undefined;
-        if (structuralKey?.startsWith("$") && structuralKey.includes(".$")) {
-            throw new Error(`AST operators must be composed as nested objects, not '${structuralKey}'.`);
-        }
-
-        if (structuralKey === "$null") {
-            return resolveNullish(targetNode.$null, { sandbox, node, registry, sequential }, false);
-        }
-
-        if (structuralKey === "$await") {
-            throw new Error("AST '$await' requires evaluateAsync.");
-        }
-
-        if (structuralKey === "$function" || structuralKey === "$async") {
-            const { callback, bind } = createASTFunction(targetNode, { sandbox, node, registry });
-            if (bind === undefined) return callback;
-            const thisArg = executeSync({ executeAST: bind, sandbox, node, registry, sequential });
-            return callback.bind(thisArg);
-        }
-
-        // Context Function/Operator Evaluation for single key objects
-        if (structuralKey?.startsWith("$")) {
-            const key = structuralKey;
-
-            const resolvedOperator = resolveReference(key, registry, sandbox, true);
-            if (resolvedOperator.found || resolvedOperator.assignmentScope) {
-                return invokeOperator(key, resolvedOperator, targetNode[key], sandbox, node, registry, sequential, executeSync, false);
-            }
-        }
-
-        const resolvedObject = {};
-        for (const key of keys) {
-            throwLoopControl(key);
-            if (key === "$return") {
-                return executeReturn(targetNode[key], { sandbox, node, registry, sequential }, false);
-            }
-
-            if (key.startsWith("$")) {
-                const operator = resolveReference(key, registry, sandbox, true);
-                if (
-                    typeof operator.value === "function" ||
-                    operator.assignmentScope
-                ) {
-                    if (requiresStructuralDispatch(key)) {
-                        resolvedObject[key] = executeSync({
-                            executeAST: { [key]: targetNode[key] },
-                            sandbox,
-                            node,
-                            registry,
-                            sequential
-                        });
-                    } else {
-                        resolvedObject[key] = invokeOperator(key, operator, targetNode[key], sandbox, node, registry, sequential, executeSync, false);
-                    }
-                    continue;
-                }
-            }
-
-            let finalKey = key;
-
-            if (key.startsWith("$") && !reservedDataKey(key)) {
-                const resolvedKey = executeSync({ executeAST: key, sandbox, node, registry, sequential });
-                if (typeof resolvedKey === "string" || typeof resolvedKey === "number") {
-                    finalKey = String(resolvedKey);
-                }
-            } else if (key.includes('{{') && key.includes('}}')) {
-                finalKey = resolveInlinePlaceholders(key, { sandbox, node, registry, sequential }, executeSync, value => resolveReference(value, registry, sandbox));
-            }
-
-            let finalValue = targetNode[key];
-            if (typeof finalValue === "string") {
-                if (finalValue.startsWith("$") && !reservedDataKey(finalValue)) {
-                    finalValue = executeSync({ executeAST: finalValue, sandbox, node, registry, sequential });
-                } else if (finalValue.includes('{{') && finalValue.includes('}}')) {
-                    finalValue = resolveInlinePlaceholders(finalValue, { sandbox, node, registry, sequential }, executeSync, value => resolveReference(value, registry, sandbox));
-                }
-            } else if (Array.isArray(finalValue) || (typeof finalValue === "object" && finalValue !== null)) {
-                finalValue = executeSync({ executeAST: finalValue, sandbox, node, registry, sequential });
-            }
-
-            if (finalKey === '$return') {
-                raiseReturn(finalValue);
-            }
-
-            resolvedObject[finalKey] = finalValue;
-            registry.set(finalKey, finalValue);
-            if (sandbox && typeof sandbox === 'object') {
-                sandbox[finalKey] = finalValue;
-            }
-        }
-        return resolvedObject;
-}
-async function executeControlAsync({ executeAST, sandbox, node, registry, sequential = false } = {}) {
-    const targetNode = executeAST;
-    const keys = Object.keys(targetNode);
-        const structuralKey = keys.length === 1 ? keys[0] : undefined;
-        if (structuralKey?.startsWith("$") && structuralKey.includes(".$")) {
-            throw new Error(`AST operators must be composed as nested objects, not '${structuralKey}'.`);
-        }
-
-        if (structuralKey === "$null") {
-            return await resolveNullish(targetNode.$null, { sandbox, node, registry, sequential }, true);
-        }
-
-        if (structuralKey === "$await") {
-            return await executeAsync({
-                executeAST: targetNode.$await,
-                sandbox,
-                node,
-                registry,
-                sequential
-            });
-        }
-
-        if (structuralKey === "$function" || structuralKey === "$async") {
-            const { callback, bind } = createASTFunction(targetNode, { sandbox, node, registry });
-            if (bind === undefined) return callback;
-            const thisArg = await executeAsync({ executeAST: bind, sandbox, node, registry, sequential });
-            return callback.bind(thisArg);
-        }
-
-        // Context Function/Operator Evaluation for single key objects
-        if (structuralKey?.startsWith("$")) {
-            const key = structuralKey;
-
-            let resolvedOperator = resolveReference(key, registry, sandbox, true, true);
-            if (resolvedOperator instanceof Promise) resolvedOperator = await resolvedOperator;
-            if (resolvedOperator.found || resolvedOperator.assignmentScope) {
-                return await invokeOperator(key, resolvedOperator, targetNode[key], sandbox, node, registry, sequential, executeAsync, true);
-            }
-        }
-
-        const resolvedObject = {};
-        for (const key of keys) {
-            throwLoopControl(key);
-            if (key === "$return") {
-                return executeReturn(targetNode[key], { sandbox, node, registry, sequential }, true);
-            }
-
-            if (key.startsWith("$")) {
-                let operator = resolveReference(key, registry, sandbox, true, true);
-                if (operator instanceof Promise) operator = await operator;
-                if (
-                    typeof operator.value === "function" ||
-                    operator.assignmentScope
-                ) {
-                    if (requiresStructuralDispatch(key)) {
-                        resolvedObject[key] = await executeAsync({
-                            executeAST: { [key]: targetNode[key] },
-                            sandbox,
-                            node,
-                            registry,
-                            sequential
-                        });
-                    } else {
-                        resolvedObject[key] = await invokeOperator(key, operator, targetNode[key], sandbox, node, registry, sequential, executeAsync, true);
-                    }
-                    continue;
-                }
-            }
-
-            let finalKey = key;
-
-            if (key.startsWith("$") && !reservedDataKey(key)) {
-                const resolvedKey = await executeAsync({ executeAST: key, sandbox, node, registry, sequential });
-                if (typeof resolvedKey === "string" || typeof resolvedKey === "number") {
-                    finalKey = String(resolvedKey);
-                }
-            } else if (key.includes('{{') && key.includes('}}')) {
-                finalKey = await resolveInlinePlaceholders(key, { sandbox, node, registry, sequential }, executeAsync, value => resolveReference(value, registry, sandbox, false, true));
-            }
-
-            let finalValue = targetNode[key];
-            if (typeof finalValue === "string") {
-                if (finalValue.startsWith("$") && !reservedDataKey(finalValue)) {
-                    finalValue = await executeAsync({ executeAST: finalValue, sandbox, node, registry, sequential });
-                } else if (finalValue.includes('{{') && finalValue.includes('}}')) {
-                    finalValue = await resolveInlinePlaceholders(finalValue, { sandbox, node, registry, sequential }, executeAsync, value => resolveReference(value, registry, sandbox, false, true));
-                }
-            } else if (Array.isArray(finalValue) || (typeof finalValue === "object" && finalValue !== null)) {
-                finalValue = await executeAsync({ executeAST: finalValue, sandbox, node, registry, sequential });
-            }
-
-            if (finalKey === '$return') {
-                raiseReturn(finalValue);
-            }
-
-            resolvedObject[finalKey] = finalValue;
-            registry.set(finalKey, finalValue);
-            if (sandbox && typeof sandbox === 'object') {
-                sandbox[finalKey] = finalValue;
-            }
-        }
-        return resolvedObject;
-}
 function resolveInlinePlaceholders(str, context, execute, reference) {
     let result = str;
     const regex = /\{\{\s*([\w\W]+?)\s*\}\}/g;
