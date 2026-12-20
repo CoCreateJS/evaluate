@@ -21,7 +21,6 @@ import { queryElements } from "@cocreate/utils/queryElements";
 import { browserGlobals } from "./browserGlobals.js";
 import { sharedGlobals } from "./sharedGlobals.js";
 import { registerOperators } from "./globalOperators.js";
-import { resolveLazy } from "./lazy.js";
 
 const isBrowser = typeof window !== "undefined";
 
@@ -69,11 +68,6 @@ function readPath(value, path, project = false, lazy = false, index = 0, owner) 
             value = Array.from(value, item => item ? item[property] : undefined);
         } else {
             if (!(property in Object(value))) {
-                if (lazy) {
-                    const pending = resolveLazy(owner, property);
-                    if (pending) return pending.then(value =>
-                        readPath(value, path, project, lazy, index + 1, owner));
-                }
                 if (!project) return { found: false, value: undefined };
             }
             value = value[property];
