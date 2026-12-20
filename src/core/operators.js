@@ -1195,7 +1195,10 @@ function resolveOperator(element, operator, args, parent, params, objectRegistry
     }
 
     if (lazy && operator === "$" && typeof args === "string" && !params.some(p => p instanceof Promise))
-        return safeParseDeferred(args, objectRegistry, new Map(), true);
+        // Numeric expressions cannot traverse a loadable property.
+        return /^[\d\s.+\-*/%()?:<>=!&|]+$/.test(args)
+            ? safeParse(args, objectRegistry)
+            : safeParseDeferred(args, objectRegistry, new Map(), true);
     let value = processValues(targetElements, operator, args, parent, objectRegistry);
     return value;
 }
