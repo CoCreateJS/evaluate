@@ -651,11 +651,8 @@ function safeParseDeferred(expression, registry = new Map(), deferred, lazy = fa
     }
 
     // END GENERATED DEFERRED GRAMMAR
-    try {
-        parse(false).next();
-        if (peek() !== undefined) return null;
-        pos = 0;
-    } catch { return null; }
+    // Syntax validation never resolves bindings or suspends.
+    if (safeParse(currentExpr, registry, true) !== true) return null;
     const iterator = parse();
     function advance(value, rejected = false) {
         try {
