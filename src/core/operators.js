@@ -398,7 +398,7 @@ export function safeParse(expression, registry = new Map(), validateOnly = false
     }
 }
 
-function safeParseDeferred(expression, registry = new Map(), deferred) {
+function safeParseDeferred(expression, registry = new Map(), deferred, lazy = false) {
     if (typeof expression !== "string") return expression;
 
     let currentExpr = expression.trim();
@@ -609,11 +609,17 @@ function safeParseDeferred(expression, registry = new Map(), deferred) {
             return val;
         }
 
-        const parent = readPath(val, path.slice(1, -1), true);
+        let parent = readPath(val, path.slice(1, -1), true, lazy);
+        if (parent instanceof Promise) parent = yield parent;
         if (!parent.found) return undefined;
         val = parent.value;
 
-        let ref = new Ref(val, path[path.length - 1]);
+        const property = path[path.length - 1];
+        if (lazy && val != null && !(property in Object(val)) &&
+            !isList(val) && typeof val.load === "function") {
+            val = yield val.load();
+        }
+        let ref = new Ref(val, property);
 
         if (peek() === "(") {
             consume();
@@ -802,7 +808,7 @@ function evaluateConditionalMath(args, element, registry, exclude, params, valid
         i = end - 1;
     }
     const masked = expression + args.slice(start);
-    return validateOnly ? safeParse(masked, registry, true) : safeParseDeferred(masked, registry, deferred);
+    return validateOnly ? safeParse(masked, registry, true) : safeParseDeferred(masked, registry, deferred, lazy);
 }
 
 // Validate nested math before the inside-out matcher can execute its children.
@@ -1138,6 +1144,21 @@ export function unpackTokens(val, registry) {
     return val;
 }
 
+async function unpackTokensAsync(val, registry) {
+    if (typeof val !== "string" || !val.includes("__OBJ_")) return val;
+    if (/^__OBJ_\d+__$/.test(val) && registry.has(val)) return registry.get(val);
+    let result = "", end = 0;
+    for (const match of val.matchAll(/__OBJ_\d+__(?:\.[a-zA-Z0-9_]+)*(?:\([^)]*\))?/g)) {
+        result += val.slice(end, match.index);
+        const parsed = await safeParseDeferred(match[0], registry, new Map(), true);
+        const base = match[0].match(/^__OBJ_\d+__/)[0];
+        const value = parsed ?? registry.get(base);
+        result += value === undefined ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
+        end = match.index + match[0].length;
+    }
+    return result + val.slice(end);
+}
+
 function resolveOperator(element, operator, args, parent, params, objectRegistry, exclude, lazy) {
     if (params.some((p) => p instanceof Promise)) return "";
     // Query operators receive selector syntax (for example "$closest form input").
@@ -1171,6 +1192,8 @@ function resolveOperator(element, operator, args, parent, params, objectRegistry
         }
     }
 
+    if (lazy && operator === "$" && typeof args === "string" && !params.some(p => p instanceof Promise))
+        return safeParseDeferred(args, objectRegistry, new Map(), true);
     let value = processValues(targetElements, operator, args, parent, objectRegistry);
     return value;
 }
@@ -1293,7 +1316,7 @@ export function processOperators(element, value, exclude = [], parent, params = 
                 processedValue = processedValue.replaceAll(token, unresolvedTokens.get(token));
             }
         }
-        if (!hasPromise && !parent) processedValue = unpackTokens(processedValue, objectRegistry);
+        if (!hasPromise && !parent && !lazy) processedValue = unpackTokens(processedValue, objectRegistry);
     }
 
     if (hasPromise) return { value: processedValue, params, objectRegistry };
@@ -1320,7 +1343,7 @@ async function resumeOperators(element, result, exclude, parent, objectRegistry,
         result = processOperators(element, resumedValue, exclude, parent, nextParams, objectRegistry, lazy);
         if (collected && !(result && typeof result === "object" && result.params)) collected.push(...nextParams);
     }
-    return parent ? result : unpackTokens(result, objectRegistry);
+    return parent ? result : lazy ? unpackTokensAsync(result, objectRegistry) : unpackTokens(result, objectRegistry);
 }
 
 // Shared AST reference lookup. Operation keys may resolve registered operators
@@ -1365,8 +1388,7 @@ export function getValue(expression, { node, registry = new Map(), sandbox, asyn
             }
         }
     }
-    if (async) return processOperatorsAsync(node || null, expression, [], null, [], registry)
-        .then(value => unpackTokens(value, registry));
+    if (async) return processOperatorsAsync(node || null, expression, [], null, [], registry);
     return unpackTokens(processOperators(node || null, expression, [], null, [], registry), registry);
 }
 
