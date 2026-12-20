@@ -68,6 +68,13 @@ function readPath(value, path, project = false, lazy = false, index = 0, owner) 
             value = Array.from(value, item => item ? item[property] : undefined);
         } else {
             if (!(property in Object(value))) {
+                if (lazy && typeof value.load === "function") {
+                    return Promise.resolve(value.load()).then(component => {
+                        if (component == null || !(property in Object(component)))
+                            return { found: false, value: undefined };
+                        return readPath(component[property], path, project, lazy, index + 1, component);
+                    });
+                }
                 if (!project) return { found: false, value: undefined };
             }
             value = value[property];
