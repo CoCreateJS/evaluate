@@ -573,18 +573,21 @@ function createASTFunction(expression, { sandbox, node, registry }) {
     }
 
     const { params, body, bind } = getFunctionDefinition(functionExpression.$function);
-    const evaluator = isAsync ? evaluate : evaluateSync;
     const execute = (thisArg, args) => {
         const { functionSandbox, functionRegistry } = createFunctionScope({
             sandbox, registry, params, args, thisArg
         });
-        return evaluator({
-            executeAST: body,
-            sandbox: functionSandbox,
-            node,
-            registry: functionRegistry,
-            sequential: true
-        });
+        try {
+            return executeRecursive({
+                executeAST: body,
+                sandbox: functionSandbox,
+                node,
+                registry: functionRegistry,
+                sequential: true
+            }, isAsync);
+        } catch (control) {
+            return finishControl(control);
+        }
     };
     const callback = isAsync
         ? async function (...args) { return execute(this, args); }
