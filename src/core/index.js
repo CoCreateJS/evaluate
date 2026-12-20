@@ -490,19 +490,21 @@ function requiresStructuralDispatch(key) {
         key === "$function" || key === "$async" || key === "$for";
 }
 
-function invokeOperatorSync(key, resolvedOperator, param, sandbox, node, registry, sequential) {
-    let evaluatedParam = param;
-    if (!literalArgument(param)) {
-        const { nestedSandbox, nestedRegistry } = createNestedScope(sandbox, registry);
-        evaluatedParam = executeSync({
-            executeAST: param,
-            sandbox: nestedSandbox,
-            node,
-            registry: nestedRegistry,
-            sequential
-        });
-    }
-    return invokeStructured(key, resolvedOperator, evaluatedParam, { node, registry, async: false });
+function invokeOperator(key, resolvedOperator, param, sandbox, node, registry, sequential, execute, async) {
+    const invoke = value => invokeStructured(key, resolvedOperator, value, { node, registry, async });
+    if (literalArgument(param)) return invoke(param);
+
+    const { nestedSandbox, nestedRegistry } = createNestedScope(sandbox, registry);
+    const evaluatedParam = execute({
+        executeAST: param,
+        sandbox: nestedSandbox,
+        node,
+        registry: nestedRegistry,
+        sequential
+    });
+    return async && evaluatedParam instanceof Promise
+        ? evaluatedParam.then(invoke)
+        : invoke(evaluatedParam);
 }
 
 function executeSync({ executeAST, sandbox, node, registry, sequential = false } = {}) {
@@ -657,7 +659,7 @@ function executeSync({ executeAST, sandbox, node, registry, sequential = false }
 
             const resolvedOperator = resolveReference(key, registry, sandbox, true);
             if (resolvedOperator.found || resolvedOperator.assignmentScope) {
-                return invokeOperatorSync(key, resolvedOperator, targetNode[key], sandbox, node, registry, sequential);
+                return invokeOperator(key, resolvedOperator, targetNode[key], sandbox, node, registry, sequential, executeSync, false);
             }
         }
 
@@ -691,7 +693,7 @@ function executeSync({ executeAST, sandbox, node, registry, sequential = false }
                             sequential
                         });
                     } else {
-                        resolvedObject[key] = invokeOperatorSync(key, operator, targetNode[key], sandbox, node, registry, sequential);
+                        resolvedObject[key] = invokeOperator(key, operator, targetNode[key], sandbox, node, registry, sequential, executeSync, false);
                     }
                     continue;
                 }
@@ -735,20 +737,6 @@ function executeSync({ executeAST, sandbox, node, registry, sequential = false }
     return targetNode;
 }
 
-async function invokeOperatorAsync(key, resolvedOperator, param, sandbox, node, registry, sequential) {
-    let evaluatedParam = param;
-    if (!literalArgument(param)) {
-        const { nestedSandbox, nestedRegistry } = createNestedScope(sandbox, registry);
-        evaluatedParam = await executeAsync({
-            executeAST: param,
-            sandbox: nestedSandbox,
-            node,
-            registry: nestedRegistry,
-            sequential
-        });
-    }
-    return await invokeStructured(key, resolvedOperator, evaluatedParam, { node, registry, async: true });
-}
 
 async function executeAsync({ executeAST, sandbox, node, registry, sequential = false } = {}) {
     const targetNode = executeAST !== undefined ? executeAST : node;
@@ -951,7 +939,7 @@ async function executeAsync({ executeAST, sandbox, node, registry, sequential = 
             let resolvedOperator = resolveReference(key, registry, sandbox, true, true);
             if (resolvedOperator instanceof Promise) resolvedOperator = await resolvedOperator;
             if (resolvedOperator.found || resolvedOperator.assignmentScope) {
-                return await invokeOperatorAsync(key, resolvedOperator, targetNode[key], sandbox, node, registry, sequential);
+                return await invokeOperator(key, resolvedOperator, targetNode[key], sandbox, node, registry, sequential, executeAsync, true);
             }
         }
 
@@ -986,7 +974,7 @@ async function executeAsync({ executeAST, sandbox, node, registry, sequential = 
                             sequential
                         });
                     } else {
-                        resolvedObject[key] = await invokeOperatorAsync(key, operator, targetNode[key], sandbox, node, registry, sequential);
+                        resolvedObject[key] = await invokeOperator(key, operator, targetNode[key], sandbox, node, registry, sequential, executeAsync, true);
                     }
                     continue;
                 }
