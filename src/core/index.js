@@ -748,7 +748,9 @@ function executeRecursive({ executeAST, sandbox, node, registry, sequential = fa
             throw new ASTControl("$return", resolved);
         });
     }
-    if (structuralKey === "$for" || keys.includes("$do") || keys.includes("$while")) {
+    const isLoop = structuralKey === "$for" || structuralKey === "$do" || structuralKey === "$while" ||
+        (structuralKey === undefined && (keys.includes("$do") || keys.includes("$while")));
+    if (isLoop) {
         return executeLoop(targetNode, keys, context, asyncMode);
     }
     if (requiresComplexExecution(keys)) {
