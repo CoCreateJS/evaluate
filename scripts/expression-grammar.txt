@@ -187,11 +187,17 @@
             return val;
         }
 
-        const parent = readPath(val, path.slice(1, -1), true);
+        let parent = readPath(val, path.slice(1, -1), true, lazy);
+        if (parent instanceof Promise) parent = yield parent;
         if (!parent.found) return undefined;
         val = parent.value;
 
-        let ref = new Ref(val, path[path.length - 1]);
+        const property = path[path.length - 1];
+        if (lazy && val != null && !(property in Object(val)) &&
+            !isList(val) && typeof val.load === "function") {
+            val = yield val.load();
+        }
+        let ref = new Ref(val, property);
 
         if (peek() === "(") {
             consume();
