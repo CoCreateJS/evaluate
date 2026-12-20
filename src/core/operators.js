@@ -1160,7 +1160,8 @@ async function unpackEmbeddedTokensAsync(val, registry) {
         let parsed = match[0] === base
             ? registry.get(base)
             : safeParseDeferred(match[0], registry, new Map(), true);
-        if (parsed instanceof Promise) parsed = await parsed;
+        if (parsed != null && (typeof parsed === "object" || typeof parsed === "function"))
+            parsed = await parsed;
         const value = parsed ?? registry.get(base);
         result += value === undefined ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
         end = match.index + match[0].length;
