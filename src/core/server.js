@@ -1,6 +1,6 @@
 import {
     evaluateSync as evaluateSyncBase,
-    evaluateAsync as evaluateAsyncBase,
+    evaluate as evaluateBase,
     registerOperators,
     setWorkflowServer,
     resolveExecution
@@ -14,14 +14,16 @@ export function evaluateSync(options) {
     return evaluateSyncBase(options);
 }
 
-export async function evaluateAsync(options) {
-    return await evaluateAsyncBase(options);
+export function evaluate(options) {
+    return evaluateBase(options);
 }
+
+export { evaluate as evaluateAsync };
 
 /**
  * Initializes server service operators and internal workflow execution.
  * @param {Object} server - The initialized server context.
- * @returns {typeof evaluateAsync} The server evaluator.
+ * @returns {typeof evaluate} The server evaluator.
  */
 export function init(server) {
     if (!server || typeof server !== "object") {
@@ -29,9 +31,9 @@ export function init(server) {
     }
     setServerGlobals(server);
     setWorkflowServer(server);
-    return evaluateAsync;
+    return evaluate;
 }
 
 export { resolveExecution };
 
-export default evaluateSync;
+export default evaluate;
