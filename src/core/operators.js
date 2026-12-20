@@ -975,10 +975,10 @@ export function unpackTokens(val, registry, lazy = false) {
                 ? match[0] === base ? registry.get(base) : safeParseDeferred(match[0], registry, new Map(), true)
                 : safeParse(match[0], registry);
             if (lazy && parsed != null && (typeof parsed === "object" || typeof parsed === "function")) {
-                if (parsed instanceof Promise && Object.getPrototypeOf(parsed) === Promise.prototype &&
-                    parsed.then === Promise.prototype.then) return parsed;
                 let then;
                 try { then = parsed.then; } catch (error) { return Promise.reject(error); }
+                if (then === Promise.prototype.then && parsed instanceof Promise &&
+                    Object.getPrototypeOf(parsed) === Promise.prototype) return parsed;
                 if (typeof then === "function")
                     return new Promise((resolve, reject) => Reflect.apply(then, parsed, [resolve, reject]));
             }
