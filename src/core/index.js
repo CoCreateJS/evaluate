@@ -522,7 +522,7 @@ function executeRecursive({ executeAST, sandbox, node, registry, sequential = fa
         }
         registry = sandbox instanceof Map ? sandbox : new Map(Object.entries(sandbox));
     }
-    const context = { executeAST: targetNode, sandbox, node, registry, sequential };
+    const context = { sandbox, node, registry, sequential };
     if (typeof targetNode === "string") {
         if (targetNode === "$break" || targetNode === "$continue" || targetNode === "$return") throw new ASTControl(targetNode);
         return getValue(targetNode, { node, registry, sandbox, async: asyncMode });
