@@ -399,6 +399,9 @@ export function safeParse(expression, registry = new Map(), validateOnly = false
 }
 
 function safeParseDeferred(expression, registry = new Map(), deferred, lazy = false) {
+    class Suspension {
+        constructor(promise, resume) { this.promise = promise; this.resume = resume; }
+    }
     if (typeof expression !== "string") return expression;
 
     let currentExpr = expression.trim();
@@ -420,252 +423,250 @@ function safeParseDeferred(expression, registry = new Map(), deferred, lazy = fa
     function consume() { return tokens[pos++]; }
 
     // BEGIN GENERATED DEFERRED GRAMMAR
-    function* parse(active = true) {
-        return (yield* parseAssignment(active));
+    // Canonical deferred grammar. Each rule returns either a value or an internal
+    // Suspension. Ordinary Promise-valued expression results are never unwrapped.
+    function isSuspension(value) { return value instanceof Suspension; }
+    function continueValue(value, continuation) {
+        if (!isSuspension(value)) return continuation(value);
+        return new Suspension(value.promise, result => continueValue(value.resume(result), continuation));
+    }
+    function suspendOn(value, continuation = result => result) {
+        return new Suspension(Promise.resolve(value), continuation);
+    }
+    function finish(value) {
+        if (!isSuspension(value)) return value;
+        return value.promise.then(result => finish(value.resume(result)));
     }
 
-    function* parseAssignment(active) {
-        const left = (yield* parseTernary(active));
-        if (peek() === "=") {
+    function parse(active = true) {
+        return parseAssignment(active);
+    }
+
+    function parseAssignment(active) {
+        return continueValue(parseTernary(active), left => {
+            if (peek() !== "=") return left;
             consume();
-            const right = (yield* parseAssignment(active));
-            if (!active) return undefined;
-            const value = unref(right);
-            return left instanceof Ref ? left.set(value) : value;
-        }
-        return left;
+            return continueValue(parseAssignment(active), right => {
+                if (!active) return undefined;
+                const value = unref(right);
+                return left instanceof Ref ? left.set(value) : value;
+            });
+        });
     }
 
-    function* parseTernary(active) {
-        const left = (yield* parseOr(active));
-        if (peek() !== "?") return left;
-        consume();
-        const condition = active && Boolean(unref(left));
-        const yes = (yield* parseAssignment(condition));
-        if (peek() !== ":") throw new SyntaxError("Expected ':'");
-        consume();
-        const no = (yield* parseAssignment(active && !condition));
-        return active ? unref(condition ? yes : no) : undefined;
-    }
-
-    function* parseOr(active) {
-        let left = (yield* parseAnd(active));
-        while (peek() === "||") {
+    function parseTernary(active) {
+        return continueValue(parseOr(active), left => {
+            if (peek() !== "?") return left;
             consume();
-            const value = active ? unref(left) : undefined;
-            const right = (yield* parseAnd(active && !value));
-            left = active ? value || unref(right) : undefined;
-        }
-        return left;
+            const condition = active && Boolean(unref(left));
+            return continueValue(parseAssignment(condition), yes => {
+                if (peek() !== ":") throw new SyntaxError("Expected ':'");
+                consume();
+                return continueValue(parseAssignment(active && !condition), no =>
+                    active ? unref(condition ? yes : no) : undefined);
+            });
+        });
     }
 
-    function* parseAnd(active) {
-        let left = (yield* parseComparison(active));
-        while (peek() === "&&") {
+    function parseOr(active) {
+        return continueValue(parseAnd(active), first => {
+            let left = first;
+            function next() {
+                if (peek() !== "||") return left;
+                consume();
+                const value = active ? unref(left) : undefined;
+                return continueValue(parseAnd(active && !value), right => {
+                    left = active ? value || unref(right) : undefined;
+                    return next();
+                });
+            }
+            return next();
+        });
+    }
+
+    function parseAnd(active) {
+        return continueValue(parseComparison(active), first => {
+            let left = first;
+            function next() {
+                if (peek() !== "&&") return left;
+                consume();
+                const value = active ? unref(left) : undefined;
+                return continueValue(parseComparison(active && Boolean(value)), right => {
+                    left = active ? value && unref(right) : undefined;
+                    return next();
+                });
+            }
+            return next();
+        });
+    }
+
+    function parseComparison(active) {
+        return continueValue(parseAdditive(active), first => {
+            let left = first;
+            function next() {
+                if (!comparisonOperators.has(peek())) return left;
+                const op = consume();
+                return continueValue(parseAdditive(active), right => {
+                    if (active) {
+                        const l = unref(left), r = unref(right);
+                        if (op === ">") left = l > r;
+                        if (op === "<") left = l < r;
+                        if (op === ">=") left = l >= r;
+                        if (op === "<=") left = l <= r;
+                        if (op === "===") left = l === r;
+                        if (op === "!==") left = l !== r;
+                        if (op === "==") left = l == r;
+                        if (op === "!=") left = l != r;
+                    }
+                    return next();
+                });
+            }
+            return next();
+        });
+    }
+
+    function parseAdditive(active) {
+        return continueValue(parseMultiplicative(active), first => {
+            let left = first;
+            function next() {
+                const op = peek();
+                if (op !== "+" && op !== "-") return left;
+                consume();
+                return continueValue(parseMultiplicative(active), right => {
+                    if (active) left = op === "+" ? unref(left) + unref(right) : unref(left) - unref(right);
+                    return next();
+                });
+            }
+            return next();
+        });
+    }
+
+    function parseMultiplicative(active) {
+        return continueValue(parsePrimary(active), first => {
+            let left = first;
+            function next() {
+                const op = peek();
+                if (op !== "*" && op !== "/" && op !== "%") return left;
+                consume();
+                return continueValue(parsePrimary(active), right => {
+                    if (active) {
+                        if (op === "*") left = unref(left) * unref(right);
+                        if (op === "/") left = unref(left) / unref(right);
+                        if (op === "%") left = unref(left) % unref(right);
+                    }
+                    return next();
+                });
+            }
+            return next();
+        });
+    }
+
+    function parseArguments(active, args = []) {
+        if (peek() === ")") { consume(); return args; }
+        return continueValue(parse(active), value => {
+            args.push(active ? unref(value) : undefined);
+            if (peek() === ",") { consume(); return parseArguments(active, args); }
+            if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
             consume();
-            const value = active ? unref(left) : undefined;
-            const right = yield* parseComparison(active && Boolean(value));
-            left = active ? value && unref(right) : undefined;
-        }
-        return left;
+            return args;
+        });
     }
 
-    function* parseComparison(active) {
-        let left = (yield* parseAdditive(active));
-        while (comparisonOperators.has(peek())) {
-            let op = consume();
-            let right = (yield* parseAdditive(active));
-            if (!active) continue;
-            let l = unref(left), r = unref(right);
-            if (op === ">") left = l > r;
-            if (op === "<") left = l < r;
-            if (op === ">=") left = l >= r;
-            if (op === "<=") left = l <= r;
-            if (op === "===") left = l === r;
-            if (op === "!==") left = l !== r;
-            if (op === "==") left = l == r;
-            if (op === "!=") left = l != r;
-        }
-        return left;
-    }
-
-    function* parseAdditive(active) {
-        let left = (yield* parseMultiplicative(active));
-        while (peek() === "+" || peek() === "-") {
-            let op = consume();
-            let right = (yield* parseMultiplicative(active));
-            if (!active) continue;
-            if (op === "+") left = unref(left) + unref(right);
-            if (op === "-") left = unref(left) - unref(right);
-        }
-        return left;
-    }
-
-    function* parseMultiplicative(active) {
-        let left = (yield* parsePrimary(active));
-        while (peek() === "*" || peek() === "/" || peek() === "%") {
-            let op = consume();
-            let right = (yield* parsePrimary(active));
-            if (!active) continue;
-            if (op === "*") left = unref(left) * unref(right);
-            if (op === "/") left = unref(left) / unref(right);
-            if (op === "%") left = unref(left) % unref(right);
-        }
-        return left;
-    }
-
-    function* parsePrimary(active) {
-        let token = consume();
+    function parsePrimary(active) {
+        const token = consume();
         if (!token || !/^(?:[\w]|['"(\-!])/.test(token)) throw new SyntaxError("Expected expression");
 
-        // Consume skipped syntax without resolving bindings, getters or calls.
         if (!active) {
-            if (token === "-" || token === "!") (yield* parsePrimary(false));
-            else if (token === "(") {
-                (yield* parse(false));
-                if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
+            if (token === "-" || token === "!") return parsePrimary(false);
+            if (token === "(") {
+                return continueValue(parse(false), () => {
+                    if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
+                    consume(); return undefined;
+                });
+            }
+            if (peek() === "(") {
                 consume();
-            } else if (peek() === "(") {
-                consume();
-                if (peek() !== ")") {
-                    (yield* parse(false));
-                    while (peek() === ",") { consume(); (yield* parse(false)); }
-                }
-                if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
-                consume();
+                if (peek() === ")") { consume(); return undefined; }
+                return continueValue(parseArguments(false), () => undefined);
             }
             return undefined;
         }
 
-
         if (deferred?.has(token)) {
             const value = deferred.get(token)();
-            return value instanceof Promise ? yield value : value;
+            return value instanceof Promise || (value != null && (typeof value === "object" || typeof value === "function") && typeof value.then === "function")
+                ? suspendOn(value) : value;
         }
-
         if (/^\d/.test(token)) return parseFloat(token);
-
-        if (token.startsWith("'") || token.startsWith('"')) {
-            return token.slice(1, -1);
-        }
-
+        if (token.startsWith("'") || token.startsWith('"')) return token.slice(1, -1);
         if (token === "true") return true;
         if (token === "false") return false;
-
-        if (token === "(") {
-            let expr = unref((yield* parse()));
+        if (token === "(") return continueValue(parse(), value => {
             if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
-                consume();
-            return expr;
-        }
-
-        if (token === "-") return -unref((yield* parsePrimary(true)));
-        if (token === "!") return !unref((yield* parsePrimary(true)));
-
+            consume(); return unref(value);
+        });
+        if (token === "-") return continueValue(parsePrimary(true), value => -unref(value));
+        if (token === "!") return continueValue(parsePrimary(true), value => !unref(value));
         if (mathConstants.hasOwnProperty(token)) return mathConstants[token];
 
-        if (peek() === "(" && mathFunctions.hasOwnProperty(token)) {
-            consume();
-            let args = [];
-            if (peek() !== ")") {
-                args.push(unref((yield* parse())));
-                while (peek() === ",") {
-                    consume();
-                    args.push(unref((yield* parse())));
-                }
-            }
-            if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
-                consume();
-            return invoke(mathFunctions[token], mathFunctions, args);
-        }
-
-        let path = token.split(".");
-        let baseToken = path[0];
-        let val;
-
-        if (registry && typeof registry.get === 'function' && registry.has(baseToken)) {
-            val = registry.get(baseToken);
-        } else if (typeof window !== "undefined" && window[baseToken]) {
-            val = window[baseToken];
-        } else {
-            val = undefined;
-        }
+        const path = token.split(".");
+        const baseToken = path[0];
+        let value;
+        if (registry && typeof registry.get === "function" && registry.has(baseToken)) value = registry.get(baseToken);
+        else if (typeof window !== "undefined" && window[baseToken]) value = window[baseToken];
 
         if (path.length === 1) {
-            if (peek() === "(" && typeof val === "function") {
+            if (peek() === "(" && mathFunctions.hasOwnProperty(token)) {
                 consume();
-                let args = [];
-                if (peek() !== ")") {
-                    args.push(unref((yield* parse())));
-                    while (peek() === ",") {
-                        consume();
-                        args.push(unref((yield* parse())));
-                    }
-                }
-                if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
-                consume();
-                return invoke(val, undefined, args);
+                return continueValue(parseArguments(true), args => invoke(mathFunctions[token], mathFunctions, args));
             }
-            return val;
+            if (peek() === "(" && typeof value === "function") {
+                consume();
+                return continueValue(parseArguments(true), args => invoke(value, undefined, args));
+            }
+            return value;
         }
 
-        let parent = readPath(val, path.slice(1, -1), true, lazy);
-        if (parent instanceof Promise) parent = yield parent;
-        if (!parent.found) return undefined;
-        val = parent.value;
-
-        const property = path[path.length - 1];
-        if (lazy && val != null && !(property in Object(val)) &&
-            !isList(val) && typeof val.load === "function") {
-            val = yield val.load();
-        }
-        let ref = new Ref(val, property);
-
-        if (peek() === "(") {
-            consume();
-            let args = [];
-            if (peek() !== ")") {
-                args.push(unref((yield* parse())));
-                while (peek() === ",") {
-                    consume();
-                    args.push(unref((yield* parse())));
-                }
-            }
-            if (peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
+        let parent = readPath(value, path.slice(1, -1), true, lazy);
+        const withParent = parent instanceof Promise
+            ? suspendOn(parent, result => result) : parent;
+        return continueValue(withParent, resolvedParent => {
+            if (!resolvedParent.found) return undefined;
+            let owner = resolvedParent.value;
+            const property = path[path.length - 1];
+            const getRef = target => {
+                const ref = new Ref(target, property);
+                if (peek() !== "(") return ref;
                 consume();
-
-            if (ref.isArrayContext) {
-                return ref.obj.map(item => {
-                    let func = item ? item[ref.prop] : undefined;
-                    return typeof func === "function" ? invoke(func, item, args) : undefined;
+                return continueValue(parseArguments(true), args => {
+                    if (ref.isArrayContext) return ref.obj.map(item => {
+                        const fn = item ? item[ref.prop] : undefined;
+                        return typeof fn === "function" ? invoke(fn, item, args) : undefined;
+                    });
+                    const fn = ref.obj ? ref.obj[ref.prop] : undefined;
+                    return typeof fn === "function" ? invoke(fn, ref.obj, args) : undefined;
                 });
-            } else {
-                let func = ref.obj ? ref.obj[ref.prop] : undefined;
-                if (typeof func === "function") {
-                    return invoke(func, ref.obj, args);
-                }
+            };
+            if (lazy && owner != null && !(property in Object(owner)) && !isList(owner) && typeof owner.load === "function") {
+                return suspendOn(owner.load(), component => getRef(component));
             }
-        }
-
-        return ref;
+            return getRef(owner);
+        });
     }
-
     // END GENERATED DEFERRED GRAMMAR
     // Syntax validation never resolves bindings or suspends.
     if (safeParse(currentExpr, registry, true) !== true) return null;
-    const iterator = parse();
-    function advance(value, rejected = false) {
-        try {
-            const step = rejected ? iterator.throw(value) : iterator.next(value);
-            if (step.done) return peek() === undefined ? unref(step.value) : null;
-            return Promise.resolve(step.value).then(
-                result => advance(result), error => advance(error, true));
-        } catch (error) {
+    try {
+        const result = finish(parse());
+        const complete = value => peek() === undefined ? unref(value) : null;
+        return result instanceof Promise ? result.then(complete).catch(error => {
             console.warn(`safeParse error: ${error.message} (Expr: "${expression}")`, error);
             return null;
-        }
+        }) : complete(result);
+    } catch (error) {
+        console.warn(`safeParse error: ${error.message} (Expr: "${expression}")`, error);
+        return null;
     }
-    return advance();
 }
 
 export const globalOperatorNames = new Set();
