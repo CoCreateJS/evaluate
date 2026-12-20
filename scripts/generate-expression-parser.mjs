@@ -2,7 +2,7 @@ import {readFileSync, writeFileSync} from 'node:fs';
 const grammar = readFileSync(new URL('./expression-grammar.txt', import.meta.url), 'utf8');
 const file = new URL('../src/core/operators.js', import.meta.url);
 const original = readFileSync(file, 'utf8');
-const direct = grammar.replace(/        if \(deferred\?\.has\(token\)\) \{\n[\s\S]*?\n        \}\n\n/, '').replaceAll('function* ', 'function ').replaceAll('yield* ', '');
+const direct = grammar.replace("        let parent = readPath(val, path.slice(1, -1), true, lazy);\n        if (parent instanceof Promise) parent = yield parent;\n        if (!parent.found) return undefined;\n        val = parent.value;\n\n        const property = path[path.length - 1];\n        if (lazy && val != null && !(property in Object(val)) &&\n            !isList(val) && typeof val.load === \"function\") {\n            val = yield val.load();\n        }\n        let ref = new Ref(val, property);\n\n", "        const parent = readPath(val, path.slice(1, -1), true);\n        if (!parent.found) return undefined;\n        val = parent.value;\n\n        let ref = new Ref(val, path[path.length - 1]);\n\n").replace(/        if \(deferred\?\.has\(token\)\) \{\n[\s\S]*?\n        \}\n\n/, '').replaceAll('function* ', 'function ').replaceAll('yield* ', '');
 if (/\byield\b|\bdeferred\b/.test(direct)) throw new Error('Unsupported direct grammar transformation');
 let result = original;
 for (const [kind, body] of [['DIRECT', direct], ['DEFERRED', grammar]]) {
