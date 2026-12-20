@@ -801,7 +801,9 @@ function evaluateConditionalMath(args, element, registry, exclude, params, valid
             if (result?.params && Array.isArray(result.params) && result.objectRegistry === registry)
                 return resumeOperators(element, result, exclude, null, registry, root === "$param" ? params : undefined, lazy);
             if (root === "$param") params.push(...localParams);
-            return result;
+            return lazy && typeof result === "string" && result.includes("__OBJ_")
+                ? unpackTokensAsync(result, registry)
+                : result;
         });
         expression += args.slice(start, i) + token;
         start = end;
