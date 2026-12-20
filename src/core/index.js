@@ -397,27 +397,64 @@ function parseConditionalValue(value, evaluate) {
     return value;
 }
 
-function resolveConditionalValueSync(value, context) {
+function resolveConditionalValue(value, context, asyncMode) {
     if (typeof value === "string" && value.startsWith("$")) {
-        const scoped = resolveReference(value, context.registry, context.sandbox);
-        if (scoped.found || /^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(value)) {
-            return scoped.value;
-        }
+        const resolved = resolveReference(value, context.registry, context.sandbox, false, asyncMode);
+        const read = scoped => {
+            if (scoped.found || /^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(value)) {
+                return scoped.value;
+            }
+            return executeRecursive({ executeAST: value, ...context }, asyncMode);
+        };
+        return resolved instanceof Promise ? resolved.then(read) : read(resolved);
     }
 
-    return executeSync({ executeAST: value, ...context });
+    return executeRecursive({ executeAST: value, ...context }, asyncMode);
 }
 
-async function resolveConditionalValueAsync(value, context) {
-    if (typeof value === "string" && value.startsWith("$")) {
-        let scoped = resolveReference(value, context.registry, context.sandbox, false, true);
-        if (scoped instanceof Promise) scoped = await scoped;
-        if (scoped.found || /^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(value)) {
-            return scoped.value;
+function isConditionalKey(key) {
+    return key === "$if" || key?.startsWith("$if.");
+}
+
+function executeConditional(targetNode, structuralKey, context, asyncMode) {
+    const selected = selectConditionalBranch({
+        definition: getIfDefinition(targetNode[structuralKey], structuralKey),
+        evaluate: value => resolveConditionalValue(value, context, asyncMode),
+        exists: value => {
+            const resolved = resolveReference(
+                value,
+                context.registry,
+                context.sandbox,
+                false,
+                asyncMode
+            );
+            return resolved instanceof Promise
+                ? resolved.then(result => result.found)
+                : resolved.found;
         }
+    });
+    const executeBranch = result => result.found
+        ? executeRecursive({ executeAST: result.branch, ...context }, asyncMode)
+        : undefined;
+    return selected instanceof Promise ? selected.then(executeBranch) : executeBranch(selected);
+}
+
+function resolveNullish(values, context, asyncMode) {
+    if (!Array.isArray(values)) {
+        throw new TypeError("AST '$null' requires an array of candidate values.");
     }
 
-    return await executeAsync({ executeAST: value, ...context });
+    function next(index = 0) {
+        for (; index < values.length; index++) {
+            const resolved = resolveConditionalValue(values[index], context, asyncMode);
+            if (resolved instanceof Promise) {
+                return resolved.then(value => value ?? next(index + 1));
+            }
+            if (resolved !== null && resolved !== undefined) return resolved;
+        }
+        return undefined;
+    }
+    return next();
 }
 
 function selectConditionalBranch({ definition, evaluate, exists }) {
@@ -463,24 +500,6 @@ function selectConditionalBranch({ definition, evaluate, exists }) {
     return sourceValue instanceof Promise
         ? sourceValue.then(resolveExists)
         : resolveExists(sourceValue);
-}
-
-function resolveNullish(values, context, resolve) {
-    if (!Array.isArray(values)) {
-        throw new TypeError("AST '$null' requires an array of candidate values.");
-    }
-
-    function next(index = 0) {
-        for (; index < values.length; index++) {
-            const resolved = resolve(values[index], context);
-            if (resolved instanceof Promise) {
-                return resolved.then(value => value ?? next(index + 1));
-            }
-            if (resolved !== null && resolved !== undefined) return resolved;
-        }
-    }
-
-    return next();
 }
 
 // Preserve structural dispatch and validation for keys previously re-entering the AST.
@@ -531,6 +550,10 @@ function executeRecursive({ executeAST, sandbox, node, registry, sequential = fa
     if (typeof targetNode !== "object") return targetNode;
     if (targetNode instanceof Date || targetNode instanceof RegExp) return targetNode;
     const keys = Object.keys(targetNode);
+    const structuralKey = keys.length === 1 ? keys[0] : undefined;
+    if (isConditionalKey(structuralKey)) {
+        return executeConditional(targetNode, structuralKey, context, asyncMode);
+    }
     if (requiresComplexExecution(keys)) {
         const complexContext = { executeAST: targetNode, sandbox, node, registry, sequential };
         return asyncMode ? executeControlAsync(complexContext) : executeControlSync(complexContext);
@@ -624,7 +647,7 @@ function executeControlSync({ executeAST, sandbox, node, registry, sequential = 
             const context = { sandbox, node, registry, sequential: true };
             let firstIteration = true;
             let result;
-            while ((firstIteration && doFirst) || resolveConditionalValueSync(condition, context)) {
+            while ((firstIteration && doFirst) || resolveConditionalValue(condition, context, false)) {
                 firstIteration = false;
                 try {
                     result = executeSync({ executeAST: body, ...context });
@@ -638,9 +661,7 @@ function executeControlSync({ executeAST, sandbox, node, registry, sequential = 
             return result;
         }
 
-        const isConditionalExpression = structuralKey === "$if" || structuralKey?.startsWith("$if.");
-
-        if (structuralKey?.startsWith("$") && structuralKey.includes(".$") && !isConditionalExpression) {
+        if (structuralKey?.startsWith("$") && structuralKey.includes(".$")) {
             throw new Error(`AST operators must be composed as nested objects, not '${structuralKey}'.`);
         }
 
@@ -655,7 +676,7 @@ function executeControlSync({ executeAST, sandbox, node, registry, sequential = 
         }
 
         if (structuralKey === "$null") {
-            return resolveNullish(targetNode.$null, { sandbox, node, registry, sequential }, resolveConditionalValueSync);
+            return resolveNullish(targetNode.$null, { sandbox, node, registry, sequential }, false);
         }
 
         if (structuralKey === "$await") {
@@ -669,18 +690,6 @@ function executeControlSync({ executeAST, sandbox, node, registry, sequential = 
             return callback.bind(thisArg);
         }
 
-        if (isConditionalExpression) {
-            const context = { sandbox, node, registry, sequential };
-            const selected = selectConditionalBranch({
-                definition: getIfDefinition(targetNode[structuralKey], structuralKey),
-                evaluate: (value) => resolveConditionalValueSync(value, context),
-                exists: (value) => resolveReference(value, registry, sandbox).found
-            });
-            return selected.found
-                ? executeSync({ executeAST: selected.branch, ...context })
-                : undefined;
-        }
-
         if (structuralKey === "$for") {
             const {
                 source: sourceExpression,
@@ -691,7 +700,7 @@ function executeControlSync({ executeAST, sandbox, node, registry, sequential = 
             if (shouldAwait) {
                 throw new Error("AST '$for' with '$await' requires evaluateAsync.");
             }
-            const source = resolveConditionalValueSync(sourceExpression, { sandbox, node, registry, sequential });
+            const source = resolveConditionalValue(sourceExpression, { sandbox, node, registry, sequential }, false);
             if (!source || typeof source[Symbol.iterator] !== "function") {
                 throw new TypeError("AST '$for' source is not synchronously iterable.");
             }
@@ -818,7 +827,7 @@ async function executeControlAsync({ executeAST, sandbox, node, registry, sequen
             const context = { sandbox, node, registry, sequential: true };
             let firstIteration = true;
             let result;
-            while ((firstIteration && doFirst) || await resolveConditionalValueAsync(condition, context)) {
+            while ((firstIteration && doFirst) || await resolveConditionalValue(condition, context, true)) {
                 firstIteration = false;
                 try {
                     result = await executeAsync({ executeAST: body, ...context });
@@ -832,9 +841,7 @@ async function executeControlAsync({ executeAST, sandbox, node, registry, sequen
             return result;
         }
 
-        const isConditionalExpression = structuralKey === "$if" || structuralKey?.startsWith("$if.");
-
-        if (structuralKey?.startsWith("$") && structuralKey.includes(".$") && !isConditionalExpression) {
+        if (structuralKey?.startsWith("$") && structuralKey.includes(".$")) {
             throw new Error(`AST operators must be composed as nested objects, not '${structuralKey}'.`);
         }
 
@@ -849,7 +856,7 @@ async function executeControlAsync({ executeAST, sandbox, node, registry, sequen
         }
 
         if (structuralKey === "$null") {
-            return await resolveNullish(targetNode.$null, { sandbox, node, registry, sequential }, resolveConditionalValueAsync);
+            return await resolveNullish(targetNode.$null, { sandbox, node, registry, sequential }, true);
         }
 
         if (structuralKey === "$await") {
@@ -869,18 +876,6 @@ async function executeControlAsync({ executeAST, sandbox, node, registry, sequen
             return callback.bind(thisArg);
         }
 
-        if (isConditionalExpression) {
-            const context = { sandbox, node, registry, sequential };
-            const selected = await selectConditionalBranch({
-                definition: getIfDefinition(targetNode[structuralKey], structuralKey),
-                evaluate: (value) => resolveConditionalValueAsync(value, context),
-                exists: async (value) => (await resolveReference(value, registry, sandbox, false, true)).found
-            });
-            return selected.found
-                ? await executeAsync({ executeAST: selected.branch, ...context })
-                : undefined;
-        }
-
         if (structuralKey === "$for") {
             const {
                 source: sourceExpression,
@@ -888,7 +883,7 @@ async function executeControlAsync({ executeAST, sandbox, node, registry, sequen
                 body,
                 shouldAwait
             } = getForDefinition(targetNode.$for);
-            const source = await resolveConditionalValueAsync(sourceExpression, { sandbox, node, registry, sequential });
+            const source = await resolveConditionalValue(sourceExpression, { sandbox, node, registry, sequential }, true);
             let result;
             if (shouldAwait) {
                 const isIterable = source && (
