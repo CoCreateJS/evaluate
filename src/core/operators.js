@@ -631,7 +631,7 @@ function evaluateConditionalMath(args, element, registry, exclude, params, valid
                 return resumeOperators(element, result, exclude, null, registry, root === "$param" ? params : undefined, lazy);
             if (root === "$param") params.push(...localParams);
             return lazy && typeof result === "string" && result.includes("__OBJ_")
-                ? unpackTokensAsync(result, registry)
+                ? unpackTokens(result, registry, true)
                 : result;
         });
         expression += args.slice(start, i) + token;
@@ -952,50 +952,38 @@ function processValues(elements, operator, args, parent, objectRegistry) {
     return results;
 }
 
-export function unpackTokens(val, registry) {
-    if (typeof val === "string") {
-        if (val.startsWith("__OBJ_") && registry.has(val) && /^__OBJ_\d+__$/.test(val)) {
-            return registry.get(val);
-        }
-        if (val.includes("__OBJ_")) {
-            return val.replace(/__OBJ_\d+__(?:\.[a-zA-Z0-9_]+)*(?:\([^)]*\))?/g, (match) => {
-                const parsed = safeParse(match, registry);
-                if (parsed !== null && parsed !== undefined) {
-                    return typeof parsed === "object" ? JSON.stringify(parsed) : String(parsed);
-                }
-                const baseTokenMatch = match.match(/^__OBJ_\d+__/);
-                if (baseTokenMatch && registry.has(baseTokenMatch[0])) {
-                    const baseVal = registry.get(baseTokenMatch[0]);
-                    return typeof baseVal === "object" ? JSON.stringify(baseVal) : String(baseVal);
-                }
-                return "";
-            });
-        }
-    }
-    return val;
-}
-
-function unpackTokensAsync(val, registry) {
+export function unpackTokens(val, registry, lazy = false) {
     if (typeof val !== "string" || !val.includes("__OBJ_")) return val;
     if (/^__OBJ_\d+__$/.test(val) && registry.has(val)) return registry.get(val);
-    return unpackEmbeddedTokensAsync(val, registry);
-}
 
-async function unpackEmbeddedTokensAsync(val, registry) {
+    const matches = val.matchAll(/__OBJ_\d+__(?:\.[a-zA-Z0-9_]+)*(?:\([^)]*\))?/g);
     let result = "", end = 0;
-    for (const match of val.matchAll(/__OBJ_\d+__(?:\.[a-zA-Z0-9_]+)*(?:\([^)]*\))?/g)) {
-        result += val.slice(end, match.index);
-        const base = match[0].match(/^__OBJ_\d+__/)[0];
-        let parsed = match[0] === base
-            ? registry.get(base)
-            : safeParseDeferred(match[0], registry, new Map(), true);
-        if (parsed != null && (typeof parsed === "object" || typeof parsed === "function"))
-            parsed = await parsed;
+    function append(match, base, parsed) {
         const value = parsed ?? registry.get(base);
-        result += value === undefined ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
+        result += value === undefined && (lazy || !registry.has(base))
+            ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
         end = match.index + match[0].length;
     }
-    return result + val.slice(end);
+    function next() {
+        for (const match of matches) {
+            result += val.slice(end, match.index);
+            const base = match[0].match(/^__OBJ_\d+__/)[0];
+            const parsed = lazy
+                ? match[0] === base ? registry.get(base) : safeParseDeferred(match[0], registry, new Map(), true)
+                : safeParse(match[0], registry);
+            if (lazy && parsed != null && (typeof parsed === "object" || typeof parsed === "function")) {
+                let then;
+                try { then = parsed.then; } catch (error) { return Promise.reject(error); }
+                if (typeof then === "function") {
+                    return new Promise((resolve, reject) => Reflect.apply(then, parsed, [resolve, reject]))
+                        .then(value => { append(match, base, value); return next(); });
+                }
+            }
+            append(match, base, parsed);
+        }
+        return result + val.slice(end);
+    }
+    return next();
 }
 
 function resolveOperator(element, operator, args, parent, params, objectRegistry, exclude, lazy) {
@@ -1185,7 +1173,7 @@ async function resumeOperators(element, result, exclude, parent, objectRegistry,
         result = processOperators(element, resumedValue, exclude, parent, nextParams, objectRegistry, lazy);
         if (collected && !(result && typeof result === "object" && result.params)) collected.push(...nextParams);
     }
-    return parent ? result : lazy ? unpackTokensAsync(result, objectRegistry) : unpackTokens(result, objectRegistry);
+    return parent ? result : unpackTokens(result, objectRegistry, lazy);
 }
 
 // Shared AST reference lookup. Operation keys may resolve registered operators
@@ -1231,10 +1219,9 @@ export function getValue(expression, { node, registry = new Map(), sandbox, asyn
         }
     }
     const result = processOperators(node || null, expression, [], null, [], registry, async);
-    if (!async) return unpackTokens(result, registry);
-    if (result && typeof result === "object" && result.params)
+    if (async && result && typeof result === "object" && result.params)
         return resumeOperators(node || null, result, [], null, registry, undefined, true);
-    return unpackTokensAsync(result, registry);
+    return unpackTokens(result, registry, async);
 }
 
 function isClassLike(func) {
