@@ -264,6 +264,187 @@ function createIterationScope({ sandbox, registry, variable, value }) {
     return { iterationSandbox, iterationRegistry };
 }
 
+const LOOP_CONTINUE = Symbol("loop-continue");
+const LOOP_BREAK = Symbol("loop-break");
+
+function executeLoop(targetNode, keys, context, asyncMode) {
+    const structuralKey = keys.length === 1 ? keys[0] : undefined;
+    if (structuralKey === "$for") {
+        const definition = getForDefinition(targetNode.$for);
+        if (definition.shouldAwait && !asyncMode) {
+            throw new Error("AST '$for' with '$await' requires evaluateAsync.");
+        }
+        const source = resolveConditionalValue(definition.source, context, asyncMode);
+        return continuationFor(source, asyncMode, iterable =>
+            executeForLoop(definition, iterable, context, asyncMode));
+    }
+
+    return executeWhileLoop(getWhileDefinition(targetNode, keys), context, asyncMode);
+}
+
+function executeWhileLoop({ body, condition, doFirst }, context, asyncMode) {
+    let firstIteration = true;
+    let result;
+
+    function handle(control) {
+        if (!(control instanceof ASTControl)) throw control;
+        if (control.type === "$break") return result;
+        if (control.type === "$continue") return step();
+        throw control;
+    }
+
+    function runBody() {
+        let value;
+        try {
+            value = executeRecursive({ executeAST: body, ...context, sequential: true }, asyncMode);
+        } catch (control) {
+            if (!(control instanceof ASTControl)) throw control;
+            if (control.type === "$break") return LOOP_BREAK;
+            if (control.type === "$continue") return LOOP_CONTINUE;
+            throw control;
+        }
+
+        const pending = asyncMode ? toExecutionPromise(value) : undefined;
+        return pending
+            ? pending.then(resolved => { result = resolved; return step(); }, handle)
+            : (result = value, LOOP_CONTINUE);
+    }
+
+    function runBodyAfterCondition() {
+        const outcome = runBody();
+        if (outcome === LOOP_BREAK) return result;
+        if (outcome === LOOP_CONTINUE) return step();
+        return outcome;
+    }
+
+    function step() {
+        while (true) {
+            let shouldRun;
+            if (firstIteration && doFirst) {
+                shouldRun = true;
+            } else {
+                shouldRun = resolveConditionalValue(condition, context, asyncMode);
+            }
+            firstIteration = false;
+
+            const pending = asyncMode ? toExecutionPromise(shouldRun) : undefined;
+            if (pending) {
+                return pending.then(value => value ? runBodyAfterCondition() : result);
+            }
+            if (!shouldRun) return result;
+
+            const outcome = runBody();
+            if (outcome === LOOP_BREAK) return result;
+            if (outcome === LOOP_CONTINUE) continue;
+            return outcome;
+        }
+    }
+
+    return step();
+}
+
+function executeForLoop({ body, variable, shouldAwait }, source, context, asyncMode) {
+    const asyncIteratorMethod = shouldAwait && source &&
+        typeof source[Symbol.asyncIterator] === "function" && source[Symbol.asyncIterator];
+    const iteratorMethod = asyncIteratorMethod || (source && source[Symbol.iterator]);
+    if (typeof iteratorMethod !== "function") {
+        throw new TypeError(shouldAwait
+            ? "AST '$for' '$await' source is not iterable."
+            : "AST '$for' source is not synchronously iterable.");
+    }
+
+    const iterator = Reflect.apply(iteratorMethod, source, []);
+    const awaitIteratorClose = shouldAwait;
+    let result;
+
+    function closeWith(action) {
+        if (!iterator || typeof iterator.return !== "function") return action();
+        const closed = Reflect.apply(iterator.return, iterator, []);
+        const pending = awaitIteratorClose ? toExecutionPromise(closed) : undefined;
+        return pending ? pending.then(action) : action();
+    }
+
+    function handle(control) {
+        if (control instanceof ASTControl) {
+            if (control.type === "$break") return closeWith(() => result);
+            if (control.type === "$continue") return step();
+        }
+        return closeWith(() => { throw control; });
+    }
+
+    function runBody(value) {
+        if (literalArrayItem(body)) {
+            result = body;
+            return LOOP_CONTINUE;
+        }
+
+        const { iterationSandbox, iterationRegistry } = createIterationScope({
+            sandbox: context.sandbox,
+            registry: context.registry,
+            variable,
+            value
+        });
+        let bodyResult;
+        try {
+            bodyResult = executeRecursive({
+                executeAST: body,
+                sandbox: iterationSandbox,
+                node: context.node,
+                registry: iterationRegistry,
+                sequential: true
+            }, asyncMode);
+        } catch (control) {
+            if (!(control instanceof ASTControl)) return handle(control);
+            if (control.type === "$break") return LOOP_BREAK;
+            if (control.type === "$continue") return LOOP_CONTINUE;
+            return handle(control);
+        }
+
+        const pending = asyncMode ? toExecutionPromise(bodyResult) : undefined;
+        return pending
+            ? pending.then(resolved => { result = resolved; return step(); }, handle)
+            : (result = bodyResult, LOOP_CONTINUE);
+    }
+
+    function runValue(value) {
+        if (shouldAwait && !asyncIteratorMethod) {
+            const pending = toExecutionPromise(value);
+            if (pending) return pending.then(runBody, handle);
+        }
+        return runBody(value);
+    }
+
+    function step() {
+        while (true) {
+            let item;
+            try {
+                item = iterator.next();
+            } catch (error) {
+                return handle(error);
+            }
+
+            if (shouldAwait) {
+                const pending = toExecutionPromise(item) || Promise.resolve(item);
+                return pending.then(next => {
+                    if (next.done) return result;
+                    const outcome = runValue(next.value);
+                    if (outcome === LOOP_BREAK) return closeWith(() => result);
+                    if (outcome === LOOP_CONTINUE) return step();
+                    return outcome === undefined ? step() : outcome;
+                }, handle);
+            }
+
+            if (item.done) return result;
+            const outcome = runValue(item.value);
+            if (outcome === LOOP_BREAK) return closeWith(() => result);
+            if (outcome === LOOP_CONTINUE) continue;
+            return outcome === undefined ? step() : outcome;
+        }
+    }
+
+    return step();
+}
+
 function createNestedScope(sandbox, registry) {
     return {
         nestedSandbox: sandbox instanceof Map
@@ -558,6 +739,18 @@ function executeRecursive({ executeAST, sandbox, node, registry, sequential = fa
     if (isConditionalKey(structuralKey)) {
         return executeConditional(targetNode, structuralKey, context, asyncMode);
     }
+    if (structuralKey === "$break" || structuralKey === "$continue") {
+        throw new ASTControl(structuralKey);
+    }
+    if (structuralKey === "$return") {
+        const value = executeRecursive({ executeAST: targetNode.$return, ...context }, asyncMode);
+        return continuationFor(value, asyncMode, resolved => {
+            throw new ASTControl("$return", resolved);
+        });
+    }
+    if (structuralKey === "$for" || keys.includes("$do") || keys.includes("$while")) {
+        return executeLoop(targetNode, keys, context, asyncMode);
+    }
     if (requiresComplexExecution(keys)) {
         const complexContext = { executeAST: targetNode, sandbox, node, registry, sequential };
         return asyncMode ? executeControlAsync(complexContext) : executeControlSync(complexContext);
@@ -646,37 +839,8 @@ function executeControlSync({ executeAST, sandbox, node, registry, sequential = 
     const targetNode = executeAST;
     const keys = Object.keys(targetNode);
         const structuralKey = keys.length === 1 ? keys[0] : undefined;
-        if (keys.includes("$do") || keys.includes("$while")) {
-            const { body, condition, doFirst } = getWhileDefinition(targetNode, keys);
-            const context = { sandbox, node, registry, sequential: true };
-            let firstIteration = true;
-            let result;
-            while ((firstIteration && doFirst) || resolveConditionalValue(condition, context, false)) {
-                firstIteration = false;
-                try {
-                    result = executeSync({ executeAST: body, ...context });
-                } catch (control) {
-                    if (!(control instanceof ASTControl)) throw control;
-                    if (control.type === "$break") break;
-                    if (control.type === "$continue") continue;
-                    throw control;
-                }
-            }
-            return result;
-        }
-
         if (structuralKey?.startsWith("$") && structuralKey.includes(".$")) {
             throw new Error(`AST operators must be composed as nested objects, not '${structuralKey}'.`);
-        }
-
-        if (structuralKey === "$break" || structuralKey === "$continue") {
-            throw new ASTControl(structuralKey);
-        }
-
-        if (structuralKey === "$return") {
-            throw new ASTControl("$return", executeSync({
-                executeAST: targetNode.$return, sandbox, node, registry, sequential
-            }));
         }
 
         if (structuralKey === "$null") {
@@ -692,54 +856,6 @@ function executeControlSync({ executeAST, sandbox, node, registry, sequential = 
             if (bind === undefined) return callback;
             const thisArg = executeSync({ executeAST: bind, sandbox, node, registry, sequential });
             return callback.bind(thisArg);
-        }
-
-        if (structuralKey === "$for") {
-            const {
-                source: sourceExpression,
-                variable,
-                body,
-                shouldAwait
-            } = getForDefinition(targetNode.$for);
-            if (shouldAwait) {
-                throw new Error("AST '$for' with '$await' requires evaluateAsync.");
-            }
-            const source = resolveConditionalValue(sourceExpression, { sandbox, node, registry, sequential }, false);
-            if (!source || typeof source[Symbol.iterator] !== "function") {
-                throw new TypeError("AST '$for' source is not synchronously iterable.");
-            }
-
-            // Literal bodies cannot observe or mutate iteration bindings.
-            if (literalArrayItem(body)) {
-                let result;
-                for (const value of source) result = body;
-                return result;
-            }
-
-            let result;
-            for (const value of source) {
-                const { iterationSandbox, iterationRegistry } = createIterationScope({
-                    sandbox,
-                    registry,
-                    variable,
-                    value
-                });
-                try {
-                    result = executeSync({
-                        executeAST: body,
-                        sandbox: iterationSandbox,
-                        node,
-                        registry: iterationRegistry,
-                        sequential: true
-                    });
-                } catch (control) {
-                    if (!(control instanceof ASTControl)) throw control;
-                    if (control.type === "$break") break;
-                    if (control.type === "$continue") continue;
-                    throw control;
-                }
-            }
-            return result;
         }
 
         // Context Function/Operator Evaluation for single key objects
@@ -826,37 +942,8 @@ async function executeControlAsync({ executeAST, sandbox, node, registry, sequen
     const targetNode = executeAST;
     const keys = Object.keys(targetNode);
         const structuralKey = keys.length === 1 ? keys[0] : undefined;
-        if (keys.includes("$do") || keys.includes("$while")) {
-            const { body, condition, doFirst } = getWhileDefinition(targetNode, keys);
-            const context = { sandbox, node, registry, sequential: true };
-            let firstIteration = true;
-            let result;
-            while ((firstIteration && doFirst) || await resolveConditionalValue(condition, context, true)) {
-                firstIteration = false;
-                try {
-                    result = await executeAsync({ executeAST: body, ...context });
-                } catch (control) {
-                    if (!(control instanceof ASTControl)) throw control;
-                    if (control.type === "$break") break;
-                    if (control.type === "$continue") continue;
-                    throw control;
-                }
-            }
-            return result;
-        }
-
         if (structuralKey?.startsWith("$") && structuralKey.includes(".$")) {
             throw new Error(`AST operators must be composed as nested objects, not '${structuralKey}'.`);
-        }
-
-        if (structuralKey === "$break" || structuralKey === "$continue") {
-            throw new ASTControl(structuralKey);
-        }
-
-        if (structuralKey === "$return") {
-            throw new ASTControl("$return", await executeAsync({
-                executeAST: targetNode.$return, sandbox, node, registry, sequential
-            }));
         }
 
         if (structuralKey === "$null") {
@@ -878,87 +965,6 @@ async function executeControlAsync({ executeAST, sandbox, node, registry, sequen
             if (bind === undefined) return callback;
             const thisArg = await executeAsync({ executeAST: bind, sandbox, node, registry, sequential });
             return callback.bind(thisArg);
-        }
-
-        if (structuralKey === "$for") {
-            const {
-                source: sourceExpression,
-                variable,
-                body,
-                shouldAwait
-            } = getForDefinition(targetNode.$for);
-            const source = await resolveConditionalValue(sourceExpression, { sandbox, node, registry, sequential }, true);
-            let result;
-            if (shouldAwait) {
-                const isIterable = source && (
-                    typeof source[Symbol.asyncIterator] === "function" ||
-                    typeof source[Symbol.iterator] === "function"
-                );
-                if (!isIterable) {
-                    throw new TypeError("AST '$for' '$await' source is not iterable.");
-                }
-
-                if (literalArrayItem(body)) {
-                    for await (const value of source) result = body;
-                    return result;
-                }
-
-                for await (const value of source) {
-                    const { iterationSandbox, iterationRegistry } = createIterationScope({
-                        sandbox,
-                        registry,
-                        variable,
-                        value
-                    });
-                    try {
-                        result = await executeAsync({
-                            executeAST: body,
-                            sandbox: iterationSandbox,
-                            node,
-                            registry: iterationRegistry,
-                            sequential: true
-                        });
-                    } catch (control) {
-                        if (!(control instanceof ASTControl)) throw control;
-                        if (control.type === "$break") break;
-                        if (control.type === "$continue") continue;
-                        throw control;
-                    }
-                }
-            } else {
-                if (!source || typeof source[Symbol.iterator] !== "function") {
-                    throw new TypeError("AST '$for' source is not synchronously iterable.");
-                }
-
-                if (literalArrayItem(body)) {
-                    for (const value of source) result = body;
-                    return result;
-                }
-
-                for (const value of source) {
-                    const { iterationSandbox, iterationRegistry } = createIterationScope({
-                        sandbox,
-                        registry,
-                        variable,
-                        value
-                    });
-                    try {
-                        result = await executeAsync({
-                            executeAST: body,
-                            sandbox: iterationSandbox,
-                            node,
-                            registry: iterationRegistry,
-                            sequential: true
-                        });
-                    } catch (control) {
-                        if (!(control instanceof ASTControl)) throw control;
-                        if (control.type === "$break") break;
-                        if (control.type === "$continue") continue;
-                        throw control;
-                    }
-                }
-            }
-            return result;
         }
 
         // Context Function/Operator Evaluation for single key objects
