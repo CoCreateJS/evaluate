@@ -126,11 +126,11 @@ async function executeWorkflowDefinition(definition, payload) {
         : Object.entries(definition.actions).map(([name, action]) => ({ [name]: action }));
 
     for (const [index, step] of steps.entries()) {
-        const result = await executeAsync(normalizeEvaluationOptions({
+        const result = await executeRecursive(normalizeEvaluationOptions({
             executeAST: step,
             payload,
             sandbox: roots
-        }));
+        }), true);
         if (Array.isArray(results)) results[index] = result;
         else if (result && typeof result === "object") {
             Object.assign(results, result);
@@ -157,7 +157,7 @@ function finishControl(control) {
 
 export function evaluateSync(options = {}) {
     try {
-        return executeSync(normalizeEvaluationOptions(options));
+        return executeRecursive(normalizeEvaluationOptions(options), false);
     } catch (control) {
         return finishControl(control);
     }
@@ -168,7 +168,7 @@ export async function evaluate(options = {}) {
         if (isWorkflowDefinition(options)) {
             return await executeWorkflowDefinition(options.executeAST, options.payload);
         }
-        return await executeAsync(normalizeEvaluationOptions(options));
+        return await executeRecursive(normalizeEvaluationOptions(options), true);
     } catch (control) {
         return finishControl(control);
     }
@@ -782,9 +782,6 @@ function invokeOperator(key, resolvedOperator, param, context, asyncMode) {
     return continuationFor(evaluatedParam, asyncMode, invoke);
 }
 
-function executeSync(options = {}) { return executeRecursive(options, false); }
-function executeAsync(options = {}) { return executeRecursive(options, true); }
-
 function executeRecursive({ executeAST, sandbox, node, registry, sequential = false } = {}, asyncMode) {
     const targetNode = executeAST !== undefined ? executeAST : node;
     if (targetNode === null || targetNode === undefined || literalArrayItem(targetNode)) return targetNode;
@@ -802,7 +799,7 @@ function executeRecursive({ executeAST, sandbox, node, registry, sequential = fa
         if (targetNode === "$break" || targetNode === "$continue" || targetNode === "$return") throw new ASTControl(targetNode);
         return getValue(targetNode, { node, registry, sandbox, async: asyncMode });
     }
-    if (Array.isArray(targetNode)) return executeArray(targetNode, context, asyncMode ? executeAsync : executeSync, asyncMode);
+    if (Array.isArray(targetNode)) return executeArray(targetNode, context, asyncMode);
     if (typeof targetNode !== "object") return targetNode;
     if (targetNode instanceof Date || targetNode instanceof RegExp) return targetNode;
     const keys = Object.keys(targetNode);
@@ -838,7 +835,7 @@ function executeRecursive({ executeAST, sandbox, node, registry, sequential = fa
     if (executionKind) {
         return executeStructuredObject(targetNode, keys, context, asyncMode);
     }
-    return executeOrdinaryObject(targetNode, keys, context, asyncMode ? executeAsync : executeSync, asyncMode);
+    return executeOrdinaryObject(targetNode, keys, context, asyncMode);
 }
 
 function requiresComplexExecution(keys) {
@@ -982,9 +979,9 @@ function executeReturn(value, context, asyncMode) {
     return continuationFor(result, asyncMode, raiseReturn);
 }
 
-function executeArray(items, context, execute, asyncMode) {
+function executeArray(items, context, asyncMode) {
     if (asyncMode && !context.sequential) {
-        const results = items.map(item => literalArrayItem(item) ? item : execute({ ...context, executeAST: item }));
+        const results = items.map(item => literalArrayItem(item) ? item : executeRecursive({ ...context, executeAST: item }, asyncMode));
         const pending = results.map(toExecutionPromise);
         return pending.some(Boolean) ? Promise.all(results.map((value, index) => pending[index] || value)) : results;
     }
@@ -992,7 +989,7 @@ function executeArray(items, context, execute, asyncMode) {
     function next(index) {
         for (; index < items.length; index++) {
             const item = items[index];
-            const value = literalArrayItem(item) ? item : execute({ ...context, executeAST: item });
+            const value = literalArrayItem(item) ? item : executeRecursive({ ...context, executeAST: item }, asyncMode);
             const pending = asyncMode ? toExecutionPromise(value) : undefined;
             if (pending) return pending.then(resolved => { results.push(resolved); return next(index + 1); });
             results.push(value);
@@ -1002,7 +999,8 @@ function executeArray(items, context, execute, asyncMode) {
     return next(0);
 }
 
-function executeOrdinaryObject(target, keys, context, execute, asyncMode) {
+function executeOrdinaryObject(target, keys, context, asyncMode) {
+    const execute = options => executeRecursive(options, asyncMode);
     const resolvedObject = {};
     function assign(index, finalKey, finalValue) {
         resolvedObject[finalKey] = finalValue;
