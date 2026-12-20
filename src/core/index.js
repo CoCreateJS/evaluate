@@ -748,12 +748,14 @@ function executeRecursive({ executeAST, sandbox, node, registry, sequential = fa
             throw new ASTControl("$return", resolved);
         });
     }
-    const isLoop = structuralKey === "$for" || structuralKey === "$do" || structuralKey === "$while" ||
-        (structuralKey === undefined && (keys.includes("$do") || keys.includes("$while")));
-    if (isLoop) {
+    if (structuralKey === "$for") {
         return executeLoop(targetNode, keys, context, asyncMode);
     }
-    if (requiresComplexExecution(keys)) {
+    const executionKind = requiresComplexExecution(keys);
+    if (executionKind === "loop") {
+        return executeLoop(targetNode, keys, context, asyncMode);
+    }
+    if (executionKind) {
         const complexContext = { executeAST: targetNode, sandbox, node, registry, sequential };
         return asyncMode ? executeControlAsync(complexContext) : executeControlSync(complexContext);
     }
@@ -761,9 +763,19 @@ function executeRecursive({ executeAST, sandbox, node, registry, sequential = fa
 }
 
 function requiresComplexExecution(keys) {
-    return keys.some(key => key === "$do" || key === "$while" || key === "$break" || key === "$continue" ||
-        key === "$return" || key === "$await" || key === "$function" || key === "$async" ||
-        key === "$for" || key === "$null" || (key.startsWith("$") && !reservedDataKey(key)));
+    let isComplex = false;
+    let isLoop = false;
+    for (const key of keys) {
+        if (key === "$do" || key === "$while") {
+            isLoop = true;
+            isComplex = true;
+        } else if (key === "$break" || key === "$continue" || key === "$return" ||
+            key === "$await" || key === "$function" || key === "$async" || key === "$for" ||
+            key === "$null" || (key.startsWith("$") && !reservedDataKey(key))) {
+            isComplex = true;
+        }
+    }
+    return isLoop ? "loop" : isComplex;
 }
 
 function toExecutionPromise(value) {
