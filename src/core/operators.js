@@ -143,14 +143,14 @@ const TOKEN_CACHE_LIMIT = 256;
 const comparisonOperators = new Set([">", "<", ">=", "<=", "===", "!==", "==", "!="]);
 
 export function safeParse(expression, registry = new Map(), validateOnly = false) {
-    return parseExpression(expression, registry, undefined, false, validateOnly);
+    return parseMathExpression(expression, registry, undefined, false, validateOnly);
 }
 
 function safeParseDeferred(expression, registry = new Map(), deferred, lazy = false) {
-    return parseExpression(expression, registry, deferred, lazy, false);
+    return parseMathExpression(expression, registry, deferred, lazy, false);
 }
 
-function parseExpression(expression, registry, deferred, lazy, validateOnly) {
+function parseMathExpression(expression, registry, deferred, lazy, validateOnly) {
     class Suspension {
         constructor(promise, resume) { this.promise = promise; this.resume = resume; }
     }
