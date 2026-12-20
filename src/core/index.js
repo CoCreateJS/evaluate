@@ -507,12 +507,12 @@ function invokeOperator(key, resolvedOperator, param, sandbox, node, registry, s
         : invoke(evaluatedParam);
 }
 
-function executeSync({ executeAST, sandbox, node, registry, sequential = false } = {}) {
+function executeSync(options = {}) { return executeRecursive(options, false); }
+function executeAsync(options = {}) { return executeRecursive(options, true); }
+
+function executeRecursive({ executeAST, sandbox, node, registry, sequential = false } = {}, asyncMode) {
     const targetNode = executeAST !== undefined ? executeAST : node;
-    if (targetNode === null || targetNode === undefined) return targetNode;
-
-    if (literalArrayItem(targetNode)) return targetNode;
-
+    if (targetNode === null || targetNode === undefined || literalArrayItem(targetNode)) return targetNode;
     if (!registry) {
         if (!(sandbox instanceof Map)) {
             const activeScope = Object.create(baseSandboxScope);
@@ -522,26 +522,102 @@ function executeSync({ executeAST, sandbox, node, registry, sequential = false }
         }
         registry = sandbox instanceof Map ? sandbox : new Map(Object.entries(sandbox));
     }
-
-    // Leaf String Evaluator: route to OperatorJS engine
+    const context = { executeAST: targetNode, sandbox, node, registry, sequential };
     if (typeof targetNode === "string") {
-        if (targetNode === "$break" || targetNode === "$continue" || targetNode === "$return") {
-            throw new ASTControl(targetNode);
-        }
-        return getValue(targetNode, { node, registry, sandbox, async: false });
+        if (targetNode === "$break" || targetNode === "$continue" || targetNode === "$return") throw new ASTControl(targetNode);
+        return getValue(targetNode, { node, registry, sandbox, async: asyncMode });
     }
-
-    // List Evaluator: maps items sequentially in a synchronous pipeline
-    if (Array.isArray(targetNode)) {
-        return targetNode.map(item => literalArrayItem(item) ? item : executeSync({ executeAST: item, sandbox, node, registry, sequential }));
+    if (Array.isArray(targetNode)) return executeArray(targetNode, context, asyncMode ? executeAsync : executeSync, asyncMode);
+    if (typeof targetNode !== "object") return targetNode;
+    if (targetNode instanceof Date || targetNode instanceof RegExp) return targetNode;
+    const keys = Object.keys(targetNode);
+    if (requiresComplexExecution(keys)) {
+        const complexContext = { executeAST: targetNode, sandbox, node, registry, sequential };
+        return asyncMode ? executeControlAsync(complexContext) : executeControlSync(complexContext);
     }
+    return executeOrdinaryObject(targetNode, keys, context, asyncMode ? executeAsync : executeSync, asyncMode);
+}
 
-    if (typeof targetNode === "object") {
-        if (targetNode instanceof Date || targetNode instanceof RegExp) {
-            return targetNode;
+function requiresComplexExecution(keys) {
+    return keys.some(key => key === "$do" || key === "$while" || key === "$break" || key === "$continue" ||
+        key === "$return" || key === "$await" || key === "$function" || key === "$async" ||
+        key === "$for" || key === "$null" || (key.startsWith("$") && !reservedDataKey(key)));
+}
+
+function toExecutionPromise(value) {
+    if (value instanceof Promise) return value;
+    if (value === null || (typeof value !== "object" && typeof value !== "function")) return undefined;
+    let then;
+    try { then = value.then; } catch (error) { return Promise.reject(error); }
+    if (typeof then !== "function") return undefined;
+    return new Promise((resolve, reject) => {
+        let settled = false;
+        const fulfill = result => { if (!settled) { settled = true; resolve(result); } };
+        const fail = error => { if (!settled) { settled = true; reject(error); } };
+        try { Reflect.apply(then, value, [fulfill, fail]); }
+        catch (error) { fail(error); }
+    });
+}
+
+function continuationFor(value, asyncMode, next) {
+    if (!asyncMode) return next(value);
+    const pending = toExecutionPromise(value);
+    return pending ? pending.then(next) : next(value);
+}
+
+function executeArray(items, context, execute, asyncMode) {
+    if (asyncMode && !context.sequential) {
+        const results = items.map(item => literalArrayItem(item) ? item : execute({ ...context, executeAST: item }));
+        const pending = results.map(toExecutionPromise);
+        return pending.some(Boolean) ? Promise.all(results.map((value, index) => pending[index] || value)) : results;
+    }
+    const results = [];
+    function next(index) {
+        for (; index < items.length; index++) {
+            const item = items[index];
+            const value = literalArrayItem(item) ? item : execute({ ...context, executeAST: item });
+            const pending = asyncMode ? toExecutionPromise(value) : undefined;
+            if (pending) return pending.then(resolved => { results.push(resolved); return next(index + 1); });
+            results.push(value);
         }
+        return results;
+    }
+    return next(0);
+}
 
-        const keys = Object.keys(targetNode);
+function executeOrdinaryObject(target, keys, context, execute, asyncMode) {
+    const resolvedObject = {};
+    function assign(index, finalKey, finalValue) {
+        resolvedObject[finalKey] = finalValue;
+        context.registry.set(finalKey, finalValue);
+        if (context.sandbox && typeof context.sandbox === "object") context.sandbox[finalKey] = finalValue;
+        return next(index + 1);
+    }
+    function resolveValue(index, key, finalKey) {
+        let value = target[key];
+        if (typeof value === "string") {
+            if (value.startsWith("$") && !reservedDataKey(value)) value = execute({ ...context, executeAST: value });
+            else if (value.includes("{{") && value.includes("}}")) value = resolveInlinePlaceholders(value, context, execute,
+                input => resolveReference(input, context.registry, context.sandbox, false, asyncMode));
+        } else if (Array.isArray(value) || (typeof value === "object" && value !== null)) value = execute({ ...context, executeAST: value });
+        return continuationFor(value, asyncMode, result => assign(index, finalKey, result));
+    }
+    function resolveKey(index, key) {
+        if (!key.includes("{{") || !key.includes("}}")) return resolveValue(index, key, key);
+        const value = resolveInlinePlaceholders(key, context, execute,
+            input => resolveReference(input, context.registry, context.sandbox, false, asyncMode));
+        return continuationFor(value, asyncMode, result =>
+            resolveValue(index, key, typeof result === "string" || typeof result === "number" ? String(result) : key));
+    }
+    function next(index) {
+        return index >= keys.length ? resolvedObject : resolveKey(index, keys[index]);
+    }
+    return next(0);
+}
+
+function executeControlSync({ executeAST, sandbox, node, registry, sequential = false } = {}) {
+    const targetNode = executeAST;
+    const keys = Object.keys(targetNode);
         const structuralKey = keys.length === 1 ? keys[0] : undefined;
         if (keys.includes("$do") || keys.includes("$while")) {
             const { body, condition, doFirst } = getWhileDefinition(targetNode, keys);
@@ -732,56 +808,10 @@ function executeSync({ executeAST, sandbox, node, registry, sequential = false }
             }
         }
         return resolvedObject;
-    }
-
-    return targetNode;
 }
-
-
-async function executeAsync({ executeAST, sandbox, node, registry, sequential = false } = {}) {
-    const targetNode = executeAST !== undefined ? executeAST : node;
-    if (targetNode === null || targetNode === undefined) return targetNode;
-
-    if (literalArrayItem(targetNode)) return targetNode;
-
-    if (!registry) {
-        if (!(sandbox instanceof Map)) {
-            const activeScope = Object.create(baseSandboxScope);
-            Object.assign(activeScope, sandbox || {});
-            if (node && activeScope.element === undefined) activeScope.element = node;
-            sandbox = activeScope;
-        }
-        registry = sandbox instanceof Map ? sandbox : new Map(Object.entries(sandbox));
-    }
-
-    // Leaf String Evaluator: route to OperatorJS engine
-    if (typeof targetNode === "string") {
-        if (targetNode === "$break" || targetNode === "$continue" || targetNode === "$return") {
-            throw new ASTControl(targetNode);
-        }
-        return await getValue(targetNode, { node, registry, sandbox, async: true });
-    }
-
-    // Statement arrays execute sequentially inside loops and functions.
-    if (Array.isArray(targetNode)) {
-        if (sequential) {
-            const results = [];
-            for (const item of targetNode) {
-                results.push(literalArrayItem(item) ? item : await executeAsync({ executeAST: item, sandbox, node, registry, sequential }));
-            }
-            return results;
-        }
-        return await Promise.all(
-            targetNode.map(item => literalArrayItem(item) ? item : executeAsync({ executeAST: item, sandbox, node, registry, sequential }))
-        );
-    }
-
-    if (typeof targetNode === "object") {
-        if (targetNode instanceof Date || targetNode instanceof RegExp) {
-            return targetNode;
-        }
-
-        const keys = Object.keys(targetNode);
+async function executeControlAsync({ executeAST, sandbox, node, registry, sequential = false } = {}) {
+    const targetNode = executeAST;
+    const keys = Object.keys(targetNode);
         const structuralKey = keys.length === 1 ? keys[0] : undefined;
         if (keys.includes("$do") || keys.includes("$while")) {
             const { body, condition, doFirst } = getWhileDefinition(targetNode, keys);
@@ -1013,11 +1043,7 @@ async function executeAsync({ executeAST, sandbox, node, registry, sequential = 
             }
         }
         return resolvedObject;
-    }
-
-    return targetNode;
 }
-
 function resolveInlinePlaceholders(str, context, execute, reference) {
     let result = str;
     const regex = /\{\{\s*([\w\W]+?)\s*\}\}/g;
