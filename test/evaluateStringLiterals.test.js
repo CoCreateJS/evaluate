@@ -5,7 +5,7 @@ globalThis.window = { location: {} };
 globalThis.localStorage = { getItem: () => null };
 
 const { evaluateSync, evaluateAsync } = await import("../src/core/index.js");
-const { processOperators } = await import("../src/core/operators.js");
+const { processOperators, getValue } = await import("../src/core/operators.js");
 
 test("backticks stringify values without evaluating the returned text again", async () => {
     for (const value of [true, false, "true", "false", 0, 12, null, undefined,
@@ -110,4 +110,26 @@ test("backticks preserve single and double quotes at every layer", async () => {
             assert.equal(await execute({ executeAST: intermediate, node }), quoted);
         }
     }
+});
+
+test("embedded registry tokens assimilate promises and thenables", async () => {
+    let calls = 0;
+    const thenable = {
+        then(resolve) {
+            calls++;
+            resolve("T");
+        }
+    };
+    const registry = new Map([
+        ["__OBJ_0__", thenable],
+        ["__OBJ_1__", Promise.resolve("P")],
+        ["__OBJ_2__", { name: "ordinary" }]
+    ]);
+    assert.equal(await getValue("A __OBJ_0__", { registry, async: true }), "A T");
+    assert.equal(calls, 1);
+    assert.equal(await getValue("A __OBJ_1__", { registry, async: true }), "A P");
+    assert.equal(await getValue("A __OBJ_0__ __OBJ_1__ __OBJ_2__", {
+        registry, async: true
+    }), 'A T P {"name":"ordinary"}');
+    assert.equal(calls, 2);
 });
