@@ -163,7 +163,7 @@ export function evaluateSync(options = {}) {
     }
 }
 
-export async function evaluateAsync(options = {}) {
+export async function evaluate(options = {}) {
     try {
         if (isWorkflowDefinition(options)) {
             return await executeWorkflowDefinition(options.executeAST, options.payload);
@@ -332,12 +332,12 @@ function createASTFunction(expression, { sandbox, node, registry }) {
     }
 
     const { params, body, bind } = getFunctionDefinition(functionExpression.$function);
-    const evaluate = isAsync ? evaluateAsync : evaluateSync;
+    const evaluator = isAsync ? evaluate : evaluateSync;
     const execute = (thisArg, args) => {
         const { functionSandbox, functionRegistry } = createFunctionScope({
             sandbox, registry, params, args, thisArg
         });
-        return evaluate({
+        return evaluator({
             executeAST: body,
             sandbox: functionSandbox,
             node,
@@ -1088,9 +1088,12 @@ function isUnresolvedReference(expression, registry, sandbox) {
 }
 
 export async function evaluateAST({ node, executeAST, payload, sandbox = {}, scope } = {}) {
-    return await evaluateAsync({ node, executeAST, payload, sandbox, scope });
+    return await evaluate({ node, executeAST, payload, sandbox, scope });
 }
 
-setEvaluators(evaluateSync, evaluateAsync);
+setEvaluators(evaluateSync, evaluate);
 
-export default evaluateSync;
+// Transitional alias until the public entry points are consolidated.
+export { evaluate as evaluateAsync };
+
+export default evaluate;
