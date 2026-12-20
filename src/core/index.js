@@ -740,13 +740,10 @@ function executeRecursive({ executeAST, sandbox, node, registry, sequential = fa
         return executeConditional(targetNode, structuralKey, context, asyncMode);
     }
     if (structuralKey === "$break" || structuralKey === "$continue") {
-        throw new ASTControl(structuralKey);
+        throwLoopControl(structuralKey);
     }
     if (structuralKey === "$return") {
-        const value = executeRecursive({ executeAST: targetNode.$return, ...context }, asyncMode);
-        return continuationFor(value, asyncMode, resolved => {
-            throw new ASTControl("$return", resolved);
-        });
+        return executeReturn(targetNode.$return, context, asyncMode);
     }
     if (structuralKey === "$for") {
         return executeLoop(targetNode, keys, context, asyncMode);
@@ -797,6 +794,19 @@ function continuationFor(value, asyncMode, next) {
     if (!asyncMode) return next(value);
     const pending = toExecutionPromise(value);
     return pending ? pending.then(next) : next(value);
+}
+
+function throwLoopControl(key) {
+    if (key === "$break" || key === "$continue") throw new ASTControl(key);
+}
+
+function raiseReturn(value) {
+    throw new ASTControl("$return", value);
+}
+
+function executeReturn(value, context, asyncMode) {
+    const result = executeRecursive({ executeAST: value, ...context }, asyncMode);
+    return continuationFor(result, asyncMode, raiseReturn);
 }
 
 function executeArray(items, context, execute, asyncMode) {
@@ -884,17 +894,9 @@ function executeControlSync({ executeAST, sandbox, node, registry, sequential = 
 
         const resolvedObject = {};
         for (const key of keys) {
-            if (key === "$break" || key === "$continue") {
-                throw new ASTControl(key);
-            }
+            throwLoopControl(key);
             if (key === "$return") {
-                throw new ASTControl("$return", executeSync({
-                    executeAST: targetNode[key],
-                    sandbox,
-                    node,
-                    registry,
-                    sequential
-                }));
+                return executeReturn(targetNode[key], { sandbox, node, registry, sequential }, false);
             }
 
             if (key.startsWith("$")) {
@@ -941,7 +943,7 @@ function executeControlSync({ executeAST, sandbox, node, registry, sequential = 
             }
 
             if (finalKey === '$return') {
-                throw new ASTControl("$return", finalValue);
+                raiseReturn(finalValue);
             }
 
             resolvedObject[finalKey] = finalValue;
@@ -994,17 +996,9 @@ async function executeControlAsync({ executeAST, sandbox, node, registry, sequen
 
         const resolvedObject = {};
         for (const key of keys) {
-            if (key === "$break" || key === "$continue") {
-                throw new ASTControl(key);
-            }
+            throwLoopControl(key);
             if (key === "$return") {
-                throw new ASTControl("$return", await executeAsync({
-                    executeAST: targetNode[key],
-                    sandbox,
-                    node,
-                    registry,
-                    sequential
-                }));
+                return executeReturn(targetNode[key], { sandbox, node, registry, sequential }, true);
             }
 
             if (key.startsWith("$")) {
@@ -1052,7 +1046,7 @@ async function executeControlAsync({ executeAST, sandbox, node, registry, sequen
             }
 
             if (finalKey === '$return') {
-                throw new ASTControl("$return", finalValue);
+                raiseReturn(finalValue);
             }
 
             resolvedObject[finalKey] = finalValue;
