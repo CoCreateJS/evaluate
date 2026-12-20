@@ -48,6 +48,33 @@ test("unified loop serializes mixed immediate and suspended body work", async ()
     assert.equal(result, 3);
 });
 
+test("unified loop waits only for suspended iterations and does not repeat body reads", async () => {
+    const events = [];
+    const item = (id, suspend = false) => ({
+        get value() {
+            events.push(`read ${id}`);
+            if (!suspend) return id;
+            return {
+                then(resolve) {
+                    events.push(`start ${id}`);
+                    queueMicrotask(() => {
+                        events.push(`finish ${id}`);
+                        resolve(id);
+                    });
+                }
+            };
+        }
+    });
+
+    const result = await evaluateAsync({
+        sandbox: { items: [item(1), item(2, true), item(3)] },
+        executeAST: { $for: { $items: { item: "$item.value" } } }
+    });
+
+    assert.equal(result, 3);
+    assert.deepEqual(events, ["read 1", "read 2", "start 2", "finish 2", "read 3"]);
+});
+
 test("unified nested loops preserve continue, break, ordering, and return", async () => {
     const seen = [];
     const result = await evaluateAsync({
