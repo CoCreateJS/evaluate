@@ -185,8 +185,11 @@ class ExpressionParser {
     consume() { return this.tokens[this.position++]; }
     run(validateOnly) {
         try {
-            this.parse(false);
-            if (this.peek() !== undefined) return null;
+            if (this.tokens.syntaxValid !== true) {
+                this.parse(false);
+                if (this.peek() !== undefined) return null;
+                this.tokens.syntaxValid = true;
+            }
             if (validateOnly) return true;
             this.position = 0;
             const result = this.parse();
