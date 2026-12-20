@@ -419,12 +419,6 @@ function safeParseDeferred(expression, registry = new Map(), deferred, lazy = fa
     function peek() { return tokens[pos]; }
     function consume() { return tokens[pos++]; }
 
-    function resolveDeferredPrimary(token) {
-        return deferred.get(token)();
-    }
-
-    function peekNext() { return tokens[pos + 1]; }
-
     // BEGIN GENERATED DEFERRED GRAMMAR
     function* parse(active = true) {
         return (yield* parseAssignment(active));
@@ -507,36 +501,11 @@ function safeParseDeferred(expression, registry = new Map(), deferred, lazy = fa
         return left;
     }
 
-    function readPrimaryLeaf(active) {
-        const token = peek();
-        if (!active || !token || peekNext() === "(") return null;
-        if (deferred?.has(token)) {
-            consume();
-            const value = resolveDeferredPrimary(token);
-            return { value, pending: value instanceof Promise };
-        }
-        if (/^\d/.test(token)) {
-            consume();
-            return { value: parseFloat(token) };
-        }
-        if (token.startsWith("'") || token.startsWith('"')) {
-            consume();
-            return { value: token.slice(1, -1) };
-        }
-        if (token === "true" || token === "false") {
-            consume();
-            return { value: token === "true" };
-        }
-        return null;
-    }
-
     function* parseMultiplicative(active) {
-        let leaf = readPrimaryLeaf(active);
-        let left = leaf ? (leaf.pending ? yield leaf.value : leaf.value) : yield* parsePrimary(active);
+        let left = (yield* parsePrimary(active));
         while (peek() === "*" || peek() === "/" || peek() === "%") {
             let op = consume();
-            leaf = readPrimaryLeaf(active);
-            let right = leaf ? (leaf.pending ? yield leaf.value : leaf.value) : yield* parsePrimary(active);
+            let right = (yield* parsePrimary(active));
             if (!active) continue;
             if (op === "*") left = unref(left) * unref(right);
             if (op === "/") left = unref(left) / unref(right);
@@ -570,7 +539,7 @@ function safeParseDeferred(expression, registry = new Map(), deferred, lazy = fa
 
 
         if (deferred?.has(token)) {
-            const value = resolveDeferredPrimary(token);
+            const value = deferred.get(token)();
             return value instanceof Promise ? yield value : value;
         }
 
