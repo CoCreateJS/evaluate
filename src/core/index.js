@@ -266,6 +266,49 @@ function createIterationScope({ sandbox, registry, variable, value }) {
 
 const LOOP_CONTINUE = Symbol("loop-continue");
 const LOOP_BREAK = Symbol("loop-break");
+const LOOP_SUSPENDED = Symbol("loop-suspended");
+
+function createLoopContinuation(asyncMode) {
+    let pending;
+    let resume;
+    let reject;
+
+    function suspend(value, onResume, onReject) {
+        if (!asyncMode) return onResume(value);
+        pending = value;
+        resume = onResume;
+        reject = onReject;
+        return LOOP_SUSPENDED;
+    }
+
+    async function continueLoop() {
+        while (true) {
+            let value;
+            try {
+                value = await pending;
+            } catch (error) {
+                const onReject = reject;
+                pending = resume = reject = undefined;
+                if (!onReject) throw error;
+                const outcome = onReject(error);
+                if (outcome !== LOOP_SUSPENDED) return outcome;
+                continue;
+            }
+
+            const onResume = resume;
+            pending = resume = reject = undefined;
+            const outcome = onResume(value);
+            if (outcome !== LOOP_SUSPENDED) return outcome;
+        }
+    }
+
+    function run(step) {
+        const outcome = step();
+        return outcome === LOOP_SUSPENDED ? continueLoop() : outcome;
+    }
+
+    return { run, suspend };
+}
 
 function executeLoop(targetNode, keys, context, asyncMode) {
     const structuralKey = keys.length === 1 ? keys[0] : undefined;
@@ -283,6 +326,7 @@ function executeLoop(targetNode, keys, context, asyncMode) {
 }
 
 function executeWhileLoop({ body, condition, doFirst }, context, asyncMode) {
+    const continuation = createLoopContinuation(asyncMode);
     let firstIteration = true;
     let result;
 
@@ -306,7 +350,7 @@ function executeWhileLoop({ body, condition, doFirst }, context, asyncMode) {
 
         const pending = asyncMode ? toExecutionPromise(value) : undefined;
         return pending
-            ? pending.then(resolved => { result = resolved; return step(); }, handle)
+            ? continuation.suspend(pending, resolved => { result = resolved; return step(); }, handle)
             : (result = value, LOOP_CONTINUE);
     }
 
@@ -329,7 +373,7 @@ function executeWhileLoop({ body, condition, doFirst }, context, asyncMode) {
 
             const pending = asyncMode ? toExecutionPromise(shouldRun) : undefined;
             if (pending) {
-                return pending.then(value => value ? runBodyAfterCondition() : result);
+                return continuation.suspend(pending, value => value ? runBodyAfterCondition() : result);
             }
             if (!shouldRun) return result;
 
@@ -340,10 +384,11 @@ function executeWhileLoop({ body, condition, doFirst }, context, asyncMode) {
         }
     }
 
-    return step();
+    return continuation.run(step);
 }
 
 function executeForLoop({ body, variable, shouldAwait }, source, context, asyncMode) {
+    const continuation = createLoopContinuation(asyncMode);
     const asyncIteratorMethod = shouldAwait && source &&
         typeof source[Symbol.asyncIterator] === "function" && source[Symbol.asyncIterator];
     const iteratorMethod = asyncIteratorMethod || (source && source[Symbol.iterator]);
@@ -368,7 +413,7 @@ function executeForLoop({ body, variable, shouldAwait }, source, context, asyncM
         if (!iterator || typeof iterator.return !== "function") return action();
         const closed = Reflect.apply(iterator.return, iterator, []);
         const pending = awaitIteratorClose ? toExecutionPromise(closed) : undefined;
-        return pending ? pending.then(action) : action();
+        return pending ? continuation.suspend(pending, action) : action();
     }
 
     function handle(control) {
@@ -409,14 +454,14 @@ function executeForLoop({ body, variable, shouldAwait }, source, context, asyncM
 
         const pending = asyncMode ? toExecutionPromise(bodyResult) : undefined;
         return pending
-            ? pending.then(resolved => { result = resolved; return step(); }, handle)
+            ? continuation.suspend(pending, resolved => { result = resolved; return step(); }, handle)
             : (result = bodyResult, LOOP_CONTINUE);
     }
 
     function runValue(value) {
         if (shouldAwait && !asyncIteratorMethod) {
             const pending = toExecutionPromise(value);
-            if (pending) return pending.then(runBody, handle);
+            if (pending) return continuation.suspend(pending, runBody, handle);
         }
         return runBody(value);
     }
@@ -432,7 +477,7 @@ function executeForLoop({ body, variable, shouldAwait }, source, context, asyncM
 
             if (shouldAwait) {
                 const pending = toExecutionPromise(item) || Promise.resolve(item);
-                return pending.then(next => {
+                return continuation.suspend(pending, next => {
                     if (next.done) return result;
                     if (isLiteralBody) {
                         result = body;
@@ -457,7 +502,7 @@ function executeForLoop({ body, variable, shouldAwait }, source, context, asyncM
         }
     }
 
-    return step();
+    return continuation.run(step);
 }
 
 function createNestedScope(sandbox, registry) {
