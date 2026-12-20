@@ -419,6 +419,10 @@ function safeParseDeferred(expression, registry = new Map(), deferred, lazy = fa
     function peek() { return tokens[pos]; }
     function consume() { return tokens[pos++]; }
 
+    function resolveDeferredPrimary(token) {
+        return deferred.get(token)();
+    }
+
     // BEGIN GENERATED DEFERRED GRAMMAR
     function* parse(active = true) {
         return (yield* parseAssignment(active));
@@ -539,7 +543,7 @@ function safeParseDeferred(expression, registry = new Map(), deferred, lazy = fa
 
 
         if (deferred?.has(token)) {
-            const value = deferred.get(token)();
+            const value = resolveDeferredPrimary(token);
             return value instanceof Promise ? yield value : value;
         }
 
