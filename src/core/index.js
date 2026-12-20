@@ -427,6 +427,10 @@ function executeForLoop({ body, variable, shouldAwait }, source, context, asyncM
                 const pending = toExecutionPromise(item) || Promise.resolve(item);
                 return pending.then(next => {
                     if (next.done) return result;
+                    if (literalArrayItem(body)) {
+                        result = body;
+                        return step();
+                    }
                     const outcome = runValue(next.value);
                     if (outcome === LOOP_BREAK) return closeWith(() => result);
                     if (outcome === LOOP_CONTINUE) return step();
@@ -435,6 +439,10 @@ function executeForLoop({ body, variable, shouldAwait }, source, context, asyncM
             }
 
             if (item.done) return result;
+            if (literalArrayItem(body)) {
+                result = body;
+                continue;
+            }
             const outcome = runValue(item.value);
             if (outcome === LOOP_BREAK) return closeWith(() => result);
             if (outcome === LOOP_CONTINUE) continue;
