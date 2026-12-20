@@ -117,7 +117,7 @@
 
 
         if (deferred?.has(token)) {
-            const value = resolveDeferredPrimary(token);
+            const value = deferred.get(token)();
             return value instanceof Promise ? yield value : value;
         }
 
