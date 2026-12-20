@@ -428,7 +428,9 @@ function safeParseDeferred(expression, registry = new Map(), deferred, lazy = fa
     function isSuspension(value) { return value instanceof Suspension; }
     function continueValue(value, continuation) {
         if (!isSuspension(value)) return continuation(value);
-        return new Suspension(value.promise, result => continueValue(value.resume(result), continuation));
+        const resume = value.resume;
+        value.resume = result => continueValue(resume(result), continuation);
+        return value;
     }
     function suspendOn(value, continuation = result => result) {
         return new Suspension(Promise.resolve(value), continuation);
