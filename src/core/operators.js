@@ -1218,7 +1218,7 @@ function invokeConstructorFallback(error, value, args) {
     throw error;
 }
 
-export function invokeStructured(key, { value, owner, assignmentScope }, parameter, { node, registry, async = false }) {
+export function invokeStructured(key, { value, owner, assignmentScope }, parameter, { node, registry }) {
     if (assignmentScope && typeof value !== "function") {
         dotNotationToObject({ [key]: parameter }, assignmentScope);
         return parameter;
@@ -1228,7 +1228,7 @@ export function invokeStructured(key, { value, owner, assignmentScope }, paramet
     if (owner == null && isClassLike(value)) return invoke(value, undefined, args, true);
     try {
         const result = invoke(value, owner ?? { element: node, registry }, args);
-        return async ? Promise.resolve(result).catch(error => invokeConstructorFallback(error, value, args)) : result;
+        return result instanceof Promise ? result.catch(error => invokeConstructorFallback(error, value, args)) : result;
     } catch (error) {
         return invokeConstructorFallback(error, value, args);
     }
