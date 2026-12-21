@@ -969,11 +969,6 @@ function isClassLike(func) {
 }
 
 
-function invokeConstructorFallback(error, value, args) {
-    if (error instanceof TypeError && /cannot be invoked without 'new'|class constructor/i.test(error.message)) return invoke(value, undefined, args, true);
-    throw error;
-}
-
 export async function invokeStructured(key, { value, owner, assignmentScope }, parameter, { node, registry }) {
     if (assignmentScope && typeof value !== "function") {
         dotNotationToObject({ [key]: parameter }, assignmentScope);
@@ -985,6 +980,7 @@ export async function invokeStructured(key, { value, owner, assignmentScope }, p
     try {
         return await invoke(value, owner ?? { element: node, registry }, args);
     } catch (error) {
-        return invokeConstructorFallback(error, value, args);
+        if (error instanceof TypeError && /cannot be invoked without 'new'|class constructor/i.test(error.message)) return invoke(value, undefined, args, true);
+        throw error;
     }
 }
