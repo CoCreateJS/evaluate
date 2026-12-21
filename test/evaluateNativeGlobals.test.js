@@ -5,13 +5,13 @@ import { getBuiltinModule } from "node:process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { evaluateSync, evaluateAsync, init, processOperators } from "../src/server.js";
+import { evaluate, init, processOperators } from "../src/server.js";
 import { serverModules } from "../src/core/serverGlobals.js";
 import { isomorphicSandbox } from "../src/server.js";
 
 const hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
-test("server registry accounts for public top-level modules and deliberate exclusions", () => {
+test("server registry accounts for public top-level modules and deliberate exclusions", async () => {
     const intentionallyExcludedModules = new Set(["dgram", "ffi", "quic", "sqlite", "repl"]);
     const deprecatedModules = new Set(["constants", "domain", "punycode", "sys"]);
     const modules = builtinModules.map(name => name.replace(/^node:/, ""))
@@ -20,22 +20,22 @@ test("server registry accounts for public top-level modules and deliberate exclu
     for (const name of deprecatedModules) assert.equal(serverModules.includes(name), false);
 });
 
-test("server roots preserve native APIs and leave shared scope free of Node modules", () => {
+test("server roots preserve native APIs and leave shared scope free of Node modules", async () => {
     for (const name of ["crypto", "fs", "buffer", "util", "process", "path", "module"]) {
-        assert.equal(evaluateSync({ executeAST: `$node.${name}` }), getBuiltinModule(`node:${name}`));
+        assert.equal(await evaluate({ executeAST: `$node.${name}` }), getBuiltinModule(`node:${name}`));
     }
-    assert.equal(evaluateSync({ executeAST: "$Buffer" }), Buffer);
-    assert.equal(evaluateSync({ executeAST: "$crypto" }), globalThis.crypto);
+    assert.equal(await evaluate({ executeAST: "$Buffer" }), Buffer);
+    assert.equal(await evaluate({ executeAST: "$crypto" }), globalThis.crypto);
     assert.equal(isomorphicSandbox.$crypto, globalThis.crypto);
     assert.equal("$fs" in isomorphicSandbox, false);
     assert.equal("$Buffer" in isomorphicSandbox, false);
     if (typeof globalThis.EventSource === "undefined") {
-        assert.equal(evaluateSync({ executeAST: "$EventSource" }), undefined);
-        assert.equal(evaluateSync({ executeAST: "$EventSource()" }), undefined);
+        assert.equal(await evaluate({ executeAST: "$EventSource" }), undefined);
+        assert.equal(await evaluate({ executeAST: "$EventSource()" }), undefined);
     }
 });
 
-for (const evaluate of [evaluateSync, evaluateAsync]) {
+{
     test(`${evaluate.name}: native objects can be created, chained, and exported`, async () => {
         const result = await evaluate({ executeAST: {
             hash: { "$node.crypto.createHash": ["sha256"] },
@@ -69,13 +69,13 @@ for (const evaluate of [evaluateSync, evaluateAsync]) {
     });
 }
 
-test("native server modules also resolve through the string operator engine", () => {
-    assert.equal(processOperators(null, "$($node.process.version)"), process.version);
-    assert.equal(evaluateSync({ executeAST: "$($node.process.version)" }), process.version);
+test("native server modules also resolve through the string operator engine", async () => {
+    assert.equal(await processOperators(null, "$($node.process.version)"), process.version);
+    assert.equal(await evaluate({ executeAST: "$($node.process.version)" }), process.version);
 });
 
 test("native util.promisify and crypto compose into async key generation", async () => {
-    const result = await evaluateAsync({ executeAST: {
+    const result = await evaluate({ executeAST: {
         generate: { "$node.util.promisify": "$node.crypto.generateKeyPair" },
         pair: { "$generate": ["ed25519", {}] },
         publicKey: { "$pair.publicKey.export": { type: "spki", format: "pem" } },
@@ -88,7 +88,7 @@ test("native fs promise methods compose without dedicated AST helpers", async ()
     const directory = await mkdtemp(join(tmpdir(), "cocreate-evaluate-native-"));
     const pathname = join(directory, "value.txt");
     try {
-        assert.equal(await evaluateAsync({ sandbox: { pathname }, executeAST: {
+        assert.equal(await evaluate({ sandbox: { pathname }, executeAST: {
             write: { "$node.fs.promises.writeFile": ["$pathname", "native bytes", "utf8"] },
             $return: { "$node.fs.promises.readFile": ["$pathname", "utf8"] }
         } }), "native bytes");
@@ -98,7 +98,7 @@ test("native fs promise methods compose without dedicated AST helpers", async ()
 });
 
 test("shared Web Crypto and byte encoders remain directly composable", async () => {
-    const digest = await evaluateAsync({ executeAST: {
+    const digest = await evaluate({ executeAST: {
         encoder: { "$TextEncoder": [] },
         bytes: { "$encoder.encode": ["abc"] },
         digest: { "$crypto.subtle.digest": ["SHA-256", "$bytes"] },
@@ -106,16 +106,16 @@ test("shared Web Crypto and byte encoders remain directly composable", async () 
         $return: { "$buffer.toString": ["hex"] }
     } });
     assert.equal(digest, hash);
-    assert.equal(await evaluateAsync({ executeAST: { "$Promise.resolve": [42] } }), 42);
+    assert.equal(await evaluate({ executeAST: { "$Promise.resolve": [42] } }), 42);
 });
 
 test("KMS comes from the initialized server", async () => {
     const kms = { generateKeyPair: () => "server result" };
     const evaluate = init({ kms });
-    assert.equal(evaluateSync({ executeAST: "$kms" }), kms);
+    assert.equal(await evaluate({ executeAST: "$kms" }), kms);
     assert.equal(await evaluate({ executeAST: { "$kms.generateKeyPair": [] } }), "server result");
     init({});
-    assert.equal(evaluateSync({ executeAST: "$kms" }), undefined);
+    assert.equal(await evaluate({ executeAST: "$kms" }), undefined);
 });
 
 test("server service getters follow services initialized after Evaluate", async () => {
@@ -125,9 +125,9 @@ test("server service getters follow services initialized after Evaluate", async 
         for (const name of ["db", "kms", "api", "socket"]) {
             const service = { name, identify() { return this.name; } };
             server[name] = service;
-            for (const run of [evaluateSync, evaluate]) {
-                assert.equal(await run({ executeAST: `$${name}` }), service);
-                assert.equal(await run({ executeAST: { [`$${name}.identify`]: [] } }), name);
+            {
+                assert.equal(await evaluate({ executeAST: `$${name}` }), service);
+                assert.equal(await evaluate({ executeAST: { [`$${name}.identify`]: [] } }), name);
             }
         }
     } finally {

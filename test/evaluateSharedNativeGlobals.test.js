@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { evaluateSync, evaluateAsync, isomorphicSandbox } from "../src/core/index.js";
+import { evaluate, isomorphicSandbox } from "../src/core/index.js";
 
 // Import the shared evaluator directly so server registration cannot mask gaps.
 test("shared native roots work without importing the server entry", async () => {
-    assert.equal(evaluateSync({ executeAST: "$Promise" }), Promise);
-    assert.equal(evaluateSync({ executeAST: "$crypto" }), globalThis.crypto);
-    assert.equal(evaluateSync({ executeAST: "$TextEncoder" }), TextEncoder);
-    assert.equal(evaluateSync({ executeAST: "$globalThis" }), globalThis);
-    const result = await evaluateAsync({ executeAST: {
+    assert.equal(await evaluate({ executeAST: "$Promise" }), Promise);
+    assert.equal(await evaluate({ executeAST: "$crypto" }), globalThis.crypto);
+    assert.equal(await evaluate({ executeAST: "$TextEncoder" }), TextEncoder);
+    assert.equal(await evaluate({ executeAST: "$globalThis" }), globalThis);
+    const result = await evaluate({ executeAST: {
         encoder: { "$TextEncoder": [] },
         bytes: { "$encoder.encode": ["abc"] },
         $return: { "$crypto.subtle.digest": ["SHA-256", "$bytes"] }
@@ -22,7 +22,7 @@ test("native global functions retain their initialized reference", async t => {
         throw new Error("Late replacement should not affect the registered operator");
     });
     assert.equal(isomorphicSandbox.$fetch, fetch);
-    assert.equal(await evaluateAsync({ executeAST: {
+    assert.equal(await evaluate({ executeAST: {
         response: { "$fetch": ["data:text/plain,native%20response"] },
         $return: { "$response.text": [] }
     } }), "native response");

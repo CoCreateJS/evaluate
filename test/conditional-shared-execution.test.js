@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluateAsync, evaluateSync } from "../src/core/index.js";
+import { evaluate } from "../src/core/index.js";
 
-test("conditional execution stays immediate for synchronous conditions and branches", () => {
+test("conditional execution stays immediate for synchronous conditions and branches", async () => {
     let calls = 0;
-    const result = evaluateSync({
+    const result = await evaluate({
         executeAST: {
             $if: {
                 $condition: {
@@ -37,7 +37,7 @@ test("async conditional execution assimilates a scoped thenable once", async () 
         }
     };
 
-    const result = await evaluateAsync({
+    const result = await evaluate({
         executeAST: {
             $if: {
                 $value: {

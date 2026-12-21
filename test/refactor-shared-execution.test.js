@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateSync, evaluateAsync } from '../src/core/index.js';
+import { evaluate } from '../src/core/index.js';
 import { safeParse, getValue, processOperators } from '../src/core/operators.js';
 
-for (const evaluate of [evaluateSync, evaluateAsync]) {
+{
     test(`${evaluate.name}: shared method receiver across representations`, async () => {
         const counter = { total: 3, add(n) { this.total += n; return this.total; } };
         assert.equal(await evaluate({ sandbox: { counter }, executeAST: '$(counter.add(4))' }), 7);
@@ -18,16 +18,16 @@ for (const evaluate of [evaluateSync, evaluateAsync]) {
         assert.equal(record.nested.count, 9);
     });
 }
-test('string parser retains projected reads and method receivers', () => {
+test('string parser retains projected reads and method receivers', async () => {
     const items = [{ nested: { n: 2 }, get() { return this.nested.n; } }, { nested: { n: 3 }, get() { return this.nested.n; } }];
     const registry = new Map([['items', items]]);
-    assert.deepEqual(safeParse('items.nested.n', registry), [2, 3]);
-    assert.deepEqual(safeParse('items.get()', registry), [2, 3]);
+    assert.deepEqual(await safeParse('items.nested.n', registry), [2, 3]);
+    assert.deepEqual(await safeParse('items.get()', registry), [2, 3]);
 });
 test('structured constructors preserve native instances', async () => {
     class Plugin { constructor(options) { this.options = options; } }
     const options = { enabled: true };
-    for (const evaluate of [evaluateSync, evaluateAsync]) {
+    {
         const instance = await evaluate({ sandbox: { Plugin, options }, executeAST: { '$Plugin': '$options' } });
         assert.ok(instance instanceof Plugin);
         assert.equal(instance.options, options);
@@ -35,10 +35,10 @@ test('structured constructors preserve native instances', async () => {
 });
 test('backtick values preserve nullish and async registry references', async () => {
     const registry = new Map([['record', { value: null }], ['pending', Promise.resolve(true)]]);
-    assert.equal(getValue('`$record.value`', { registry }), 'null');
-    assert.equal(await getValue("$(`$pending` === 'true' ? 'yes' : 'no')", { registry, async: true }), 'yes');
+    assert.equal(await getValue('`$record.value`', { registry }), 'null');
+    assert.equal(await getValue("$(`$pending` === 'true' ? 'yes' : 'no')", { registry }), 'yes');
 });
-test('shared operators retain their argument semantics', () => {
-    assert.equal(processOperators(null, '$add(1, 2, 3)'), 6);
-    assert.equal(processOperators(null, '$round(1.234, 2)'), 1.23);
+test('shared operators retain their argument semantics', async () => {
+    assert.equal(await processOperators(null, '$add(1, 2, 3)'), 6);
+    assert.equal(await processOperators(null, '$round(1.234, 2)'), 1.23);
 });

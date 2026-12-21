@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateSync, evaluateAsync } from '../src/core/index.js';
+import { evaluate } from '../src/core/index.js';
 import { getValue } from '../src/core/operators.js';
 
-for (const evaluate of [evaluateSync, evaluateAsync]) {
+{
     test(`${evaluate.name}: hybrid order calculation and assignment`, async () => {
         const order = { price: 25, quantity: 4, discount: 10, tax: .13, shipping: 5 };
         const expression = '$(round((max(order.price * order.quantity - order.discount, 0) * (1 + order.tax) + (order.quantity >= 10 ? 0 : order.shipping)) * 100) / 100)';
@@ -15,8 +15,8 @@ for (const evaluate of [evaluateSync, evaluateAsync]) {
         assert.equal(await evaluate({ executeAST: { '$Math.max': ['$(2 * 5)', 20] } }), 20);
     });
 }
-test('getValue preserves native reference identity and literal values', () => {
+test('getValue preserves native reference identity and literal values', async () => {
     const data = { items: [1, 2] };
-    assert.equal(getValue('$data.items', { registry: new Map([['data', data]]) }), data.items);
-    assert.equal(getValue('literal'), 'literal');
+    assert.equal(await getValue('$data.items', { registry: new Map([['data', data]]) }), data.items);
+    assert.equal(await getValue('literal'), 'literal');
 });

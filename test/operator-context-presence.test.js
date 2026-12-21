@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluateSync, evaluateAsync, init, registerASTGlobals, processOperators, processOperatorsAsync } from "../src/server.js";
+import { evaluate, init, registerASTGlobals, processOperators } from "../src/server.js";
 import { customOperators, globalOperatorNames } from "../src/core/operators.js";
 
 const fakeServer = {
@@ -10,7 +10,7 @@ const fakeServer = {
     send() {}
 };
 
-for (const evaluate of [evaluateSync, evaluateAsync]) {
+{
     test(`${evaluate.name}: missing context remains unresolved across progressive structured passes`, async () => {
         init(fakeServer);
         const value = {
@@ -64,7 +64,7 @@ for (const evaluate of [evaluateSync, evaluateAsync]) {
             assert.equal(await evaluate({ executeAST: "$missing" }), "$missing");
 
             const operator = "$contextPresenceUndefined";
-            customOperators.set(operator, () => undefined);
+            customOperators.set(operator, async () => undefined);
             globalOperatorNames.add(operator);
             try {
                 assert.equal(await evaluate({ executeAST: { [operator]: [] } }), undefined);
@@ -98,7 +98,7 @@ test("registered falsy and undefined operators remain distinct from missing oper
         $operatorPresenceZero: 0,
         $operatorPresenceEmpty: ""
     });
-    for (const evaluate of [evaluateSync, evaluateAsync]) {
+    {
         assert.equal(await evaluate({ executeAST: "$operatorPresenceUndefined()" }), undefined);
         assert.equal(await evaluate({ executeAST: "$operatorPresenceReturnsUndefined()" }), undefined);
         assert.equal(await evaluate({ executeAST: "$operatorPresenceFalse()" }), false);
@@ -106,6 +106,6 @@ test("registered falsy and undefined operators remain distinct from missing oper
         assert.equal(await evaluate({ executeAST: "$operatorPresenceEmpty()" }), "");
         assert.equal(await evaluate({ executeAST: "$operatorPresenceMissing()" }), "$operatorPresenceMissing()");
     }
-    assert.equal(processOperators(null, "$operatorPresenceUndefined()"), undefined);
-    assert.equal(await processOperatorsAsync(null, "$operatorPresenceReturnsUndefined()"), undefined);
+    assert.equal(await processOperators(null, "$operatorPresenceUndefined()"), undefined);
+    assert.equal(await processOperators(null, "$operatorPresenceReturnsUndefined()"), undefined);
 });

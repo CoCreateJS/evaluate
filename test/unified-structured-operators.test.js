@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { evaluateAsync, evaluateSync } from "../src/core/index.js";
+import { evaluate } from "../src/core/index.js";
 
-test("structured operators stay immediate and preserve their owner", () => {
+test("synchronous operators execute and preserve their owner in async evaluation", async () => {
     const observed = [];
     const sandbox = {
         tools: { marker: 9, add(value) { observed.push(this.marker); return value + this.marker; } }
     };
-    assert.equal(evaluateSync({ executeAST: { "$tools.add": 3 }, sandbox }), 12);
+    assert.equal(await evaluate({ executeAST: { "$tools.add": 3 }, sandbox }), 12);
     assert.deepEqual(observed, [9]);
 });
 
@@ -20,7 +20,7 @@ test("async structured arguments and results run once through nested operators",
             finish(value) { events.push(`finish:${value}`); return value * 3; }
         }
     };
-    const value = await evaluateAsync({
+    const value = await evaluate({
         executeAST: { "$tools.finish": { "$tools.add": { $await: { "$tools.source": [] } } } },
         sandbox
     });
@@ -32,7 +32,7 @@ test("explicit await assimilates custom thenables and keeps its async boundary",
     const events = [];
     let thenCalls = 0;
     const thenable = { then(resolve) { thenCalls++; events.push("then"); resolve(7); } };
-    const pending = evaluateAsync({ executeAST: { $await: "$value" }, sandbox: { value: thenable } });
+    const pending = evaluate({ executeAST: { $await: "$value" }, sandbox: { value: thenable } });
     let settled = false;
     pending.then(() => { settled = true; });
     assert.equal(settled, false);
@@ -49,7 +49,7 @@ test("nullish selection short-circuits and preserves undefined candidates", asyn
             third() { events.push("third"); return 11; }
         }
     };
-    assert.equal(await evaluateAsync({ executeAST: { $null: [{ "$tools.first": [] }, { "$tools.second": [] }, { "$tools.third": [] }, { "$tools.never": [] }] }, sandbox }), 11);
+    assert.equal(await evaluate({ executeAST: { $null: [{ "$tools.first": [] }, { "$tools.second": [] }, { "$tools.third": [] }, { "$tools.never": [] }] }, sandbox }), 11);
     assert.deepEqual(events, ["first", "second", "third"]);
 });
 
@@ -61,7 +61,7 @@ test("multi-key structured objects preserve sequential operator and assignment o
             second(value) { events.push(`second:${value}`); return value + 1; }
         }
     };
-    const value = await evaluateAsync({
+    const value = await evaluate({
         sequential: true,
         sandbox,
         executeAST: {
@@ -75,7 +75,7 @@ test("multi-key structured objects preserve sequential operator and assignment o
 
 test("operator suspension inside a conditional and loop does not replay work", async () => {
     const events = [];
-    const result = await evaluateAsync({
+    const result = await evaluate({
         sandbox: {
             items: [1, 2, 3],
             tools: { async double(value) { events.push(value); await Promise.resolve(); return value * 2; } }
@@ -92,7 +92,7 @@ test("operator suspension inside a conditional and loop does not replay work", a
 
 test("rejected structured operator promises propagate without retrying the operator", async () => {
     let calls = 0;
-    await assert.rejects(evaluateAsync({
+    await assert.rejects(evaluate({
         executeAST: { "$tools.fail": [] },
         sandbox: { tools: { fail() { calls++; return Promise.reject(new Error("operator failed")); } } }
     }), /operator failed/);

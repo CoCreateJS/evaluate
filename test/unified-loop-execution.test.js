@@ -1,21 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluateAsync, evaluateSync } from "../src/core/index.js";
+import { evaluate } from "../src/core/index.js";
 
 const when = (source, value, branch) => ({
     $if: { [source]: { $eq: { [typeof value === "number" ? `$(${value})` : value]: branch } } }
 });
 
-test("unified loop keeps large immediate iteration stack flat and handles empty input", () => {
+test("unified loop keeps large immediate iteration stack flat and handles empty input", async () => {
     const items = Array.from({ length: 20_000 }, (_, index) => index);
     const seen = [];
-    assert.equal(evaluateSync({
+    assert.equal(await evaluate({
         sandbox: { items, record: value => { seen.push(value); return value; } },
         executeAST: { $for: { $items: { item: { $record: "$item" } } } }
     }), 19_999);
     assert.equal(seen.length, 20_000);
     assert.equal(seen.at(-1), 19_999);
-    assert.equal(evaluateSync({
+    assert.equal(await evaluate({
         sandbox: { items: [] },
         executeAST: { $for: { $items: { item: "$item" } } }
     }), undefined);
@@ -28,7 +28,7 @@ test("unified loop serializes mixed immediate and suspended body work", async ()
     const items = [1, Promise.resolve(2), {
         then(resolve) { resolve(3); }
     }];
-    const result = await evaluateAsync({
+    const result = await evaluate({
         sandbox: {
             items,
             async record(value) {
@@ -66,7 +66,7 @@ test("unified loop waits only for suspended iterations and does not repeat body 
         }
     });
 
-    const result = await evaluateAsync({
+    const result = await evaluate({
         sandbox: { items: [item(1), item(2, true), item(3)] },
         executeAST: { $for: { $items: { item: "$item.value" } } }
     });
@@ -77,7 +77,7 @@ test("unified loop waits only for suspended iterations and does not repeat body 
 
 test("unified nested loops preserve continue, break, ordering, and return", async () => {
     const seen = [];
-    const result = await evaluateAsync({
+    const result = await evaluate({
         sandbox: {
             outerItems: [1, 2],
             innerItems: [1, 2, 3, 4],
@@ -103,7 +103,7 @@ test("unified nested loops preserve continue, break, ordering, and return", asyn
 
 test("unified while and do loops resume async conditions and bodies without replay", async () => {
     const state = { checks: 0, bodies: 0 };
-    await evaluateAsync({
+    await evaluate({
         sandbox: {
             state,
             async check() { state.checks++; return state.bodies < 4; },
@@ -124,7 +124,7 @@ test("explicit await consumes async iterables and closes them on break and rejec
         try { yield 1; yield 2; yield 3; }
         finally { closedOnBreak = true; }
     }
-    const result = await evaluateAsync({
+    const result = await evaluate({
         sandbox: { items: values() },
         executeAST: { $for: { $await: { $items: { item: [when("$item", 2, "$break")] } } } }
     });
@@ -136,7 +136,7 @@ test("explicit await consumes async iterables and closes them on break and rejec
         try { yield 1; yield 2; }
         finally { closedOnError = true; }
     }
-    await assert.rejects(evaluateAsync({
+    await assert.rejects(evaluate({
         sandbox: {
             items: failingValues(),
             async fail() { throw new Error("loop body failed"); }
@@ -155,7 +155,7 @@ test("loop bodies resolve lazy dependencies once per iteration and preserve scop
             return Promise.resolve({ value: loads });
         }
     };
-    await evaluateAsync({
+    await evaluate({
         sandbox: { items: ["a", "b", "c"], lazy, record: value => seen.push(value) },
         executeAST: { $for: { $items: { item: { $record: "$lazy.value" } } } }
     });

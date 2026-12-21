@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { evaluateSync, evaluateAsync } from "../src/core/index.js";
+import { evaluate } from "../src/core/index.js";
 
-for (const [name, evaluate] of [["evaluateSync", evaluateSync], ["evaluateAsync", evaluateAsync]]) {
-    test(`${name}: $function returns synchronously regardless of its creator`, async () => {
+const name = "evaluate";
+{
+    test(`${name}: $function callback returns resolved values through async evaluation`, async () => {
         const callback = await evaluate({
             executeAST: { $function: { params: ["value"], body: "$value" } }
         });
-        assert.equal(callback("Returned value"), "Returned value");
+        assert.equal(await callback("Returned value"), "Returned value");
         const promise = Promise.resolve("Promise returned without awaiting");
-        assert.equal(callback(promise), promise);
+        assert.equal(await callback(promise), "Promise returned without awaiting");
     });
 
     test(`${name}: $async creates a deferred async callback that can await`, async () => {
@@ -47,15 +48,15 @@ for (const [name, evaluate] of [["evaluateSync", evaluateSync], ["evaluateAsync"
                 executeAST: isAsync ? { $async: definition } : definition
             });
             const result = callback("result");
-            assert.equal(result instanceof Promise, isAsync);
+            assert.ok(result instanceof Promise);
             assert.equal(await result, "Captured: Bound: result");
         });
     }
 
-    test(`${name}: synchronous callbacks throw and asynchronous callbacks reject`, async () => {
+    test(`${name}: ordinary and explicitly async AST function errors reject`, async () => {
         const definition = { $function: { body: { $throw: "Defined failure" } } };
         const syncCallback = await evaluate({ executeAST: definition });
-        assert.throws(() => syncCallback(), /Defined failure/);
+        await assert.rejects(syncCallback(), /Defined failure/);
         const asyncCallback = await evaluate({ executeAST: { $async: definition } });
         await assert.rejects(asyncCallback(), /Defined failure/);
     });
@@ -64,31 +65,31 @@ for (const [name, evaluate] of [["evaluateSync", evaluateSync], ["evaluateAsync"
         const callback = await evaluate({
             executeAST: { $function: { params: ["value"], body: { $await: "$value" } } }
         });
-        assert.throws(() => callback(Promise.resolve("value")), /requires evaluateAsync/);
+        assert.equal(await callback(Promise.resolve("value")), "value");
     });
 
     test(`${name}: removed async flags and invalid wrappers fail clearly`, async () => {
         for (const async of [true, false]) {
-            await assert.rejects(async () => evaluate({
+            await assert.rejects(async () => await evaluate({
                 executeAST: { $function: { async, body: "value" } }
             }), /wrap '\$function' in '\$async'/);
         }
         for (const wrapped of [null, [], "value", {}, { body: "value" }, { $function: { body: "value" }, extra: true }]) {
-            await assert.rejects(async () => evaluate({ executeAST: { $async: wrapped } }), /nested '\$function'/);
+            await assert.rejects(async () => await evaluate({ executeAST: { $async: wrapped } }), /nested '\$function'/);
         }
     });
 }
 
 test("async initialization still awaits existing library functions", async () => {
     const library = { async initialize() { return { ready: true }; } };
-    const result = await evaluateAsync({
+    const result = await evaluate({
         sandbox: { library },
         executeAST: { "$library.initialize": [] }
     });
     assert.deepEqual(result, { ready: true });
 });
 
-test("a JSON callback highlights supported code and returns a synchronous fallback", async () => {
+test("an AST callback highlights supported code and returns a fallback", async () => {
     const calls = [];
     const grammar = { keyword: /const/ };
     const Prism = {
@@ -100,7 +101,7 @@ test("a JSON callback highlights supported code and returns a synchronous fallba
             return "<span>Highlighted</span>";
         }
     };
-    const callback = await evaluateAsync({
+    const callback = await evaluate({
         sandbox: { Prism },
         executeAST: {
             $function: {
@@ -121,9 +122,9 @@ test("a JSON callback highlights supported code and returns a synchronous fallba
             }
         }
     });
-    assert.equal(callback("const value = 1;", "javascript"), "<span>Highlighted</span>");
-    assert.equal(callback("<button>", "unknown"), "");
-    assert.equal(callback("<button>", ""), "");
-    assert.equal(callback("const other = 2;", "javascript"), "<span>Highlighted</span>");
+    assert.equal(await callback("const value = 1;", "javascript"), "<span>Highlighted</span>");
+    assert.equal(await callback("<button>", "unknown"), "");
+    assert.equal(await callback("<button>", ""), "");
+    assert.equal(await callback("const other = 2;", "javascript"), "<span>Highlighted</span>");
     assert.equal(calls.length, 2);
 });

@@ -17,7 +17,7 @@ globalThis.window = {
 };
 globalThis.localStorage = { getItem: () => null };
 
-const { evaluateAsync, evaluateSync } = await import("../src/core/index.js");
+const { evaluate } = await import("../src/core/index.js");
 
 const regexEnabledLabel = {
 	$if: {
@@ -71,14 +71,14 @@ function createElement(value) {
     return { getValue: () => value };
 }
 
-test("AST reads the current element value in sync and async contexts", async () => {
+test("AST reads the current element value", async () => {
     for (const value of [true, false]) {
         const element = createElement(value);
         const sandbox = { $this: element };
 
-        assert.equal(evaluateSync({ executeAST: "$value", node: element, sandbox }), value);
+        assert.equal(await evaluate({ executeAST: "$value", node: element, sandbox }), value);
         assert.equal(
-            await evaluateAsync({ executeAST: "$value", node: element, sandbox }),
+            await evaluate({ executeAST: "$value", node: element, sandbox }),
             value
         );
     }
@@ -94,9 +94,9 @@ test("AST direct equality preserves string branch keys", async () => {
         const element = createElement(value);
         const sandbox = { $this: element };
 
-        assert.equal(evaluateSync({ executeAST: directEnabledLabel, node: element, sandbox }), expected);
+        assert.equal(await evaluate({ executeAST: directEnabledLabel, node: element, sandbox }), expected);
         assert.equal(
-            await evaluateAsync({ executeAST: directEnabledLabel, node: element, sandbox }),
+            await evaluate({ executeAST: directEnabledLabel, node: element, sandbox }),
             expected
         );
     }
@@ -112,9 +112,9 @@ test("AST boolean branch keys require explicit boolean operators", async () => {
 		const element = createElement(value);
 		const sandbox = { $this: element };
 
-		assert.equal(evaluateSync({ executeAST: typedEnabledLabel, node: element, sandbox }), expected);
+		assert.equal(await evaluate({ executeAST: typedEnabledLabel, node: element, sandbox }), expected);
 		assert.equal(
-			await evaluateAsync({ executeAST: typedEnabledLabel, node: element, sandbox }),
+			await evaluate({ executeAST: typedEnabledLabel, node: element, sandbox }),
 			expected
 		);
 	}
@@ -130,9 +130,9 @@ test("AST JSON parsing maps boolean strings and booleans without regex", async (
 		const element = createElement(value);
 		const sandbox = { $this: element };
 
-		assert.equal(evaluateSync({ executeAST: parsedEnabledLabel, node: element, sandbox }), expected);
+		assert.equal(await evaluate({ executeAST: parsedEnabledLabel, node: element, sandbox }), expected);
 		assert.equal(
-			await evaluateAsync({ executeAST: parsedEnabledLabel, node: element, sandbox }),
+			await evaluate({ executeAST: parsedEnabledLabel, node: element, sandbox }),
 			expected
 		);
 	}
@@ -143,31 +143,31 @@ test("AST regex maps string booleans", async () => {
 		const element = createElement(value);
 		const sandbox = { $this: element };
 
-		assert.equal(evaluateSync({ executeAST: regexEnabledLabel, node: element, sandbox }), expected);
+		assert.equal(await evaluate({ executeAST: regexEnabledLabel, node: element, sandbox }), expected);
 		assert.equal(
-			await evaluateAsync({ executeAST: regexEnabledLabel, node: element, sandbox }),
+			await evaluate({ executeAST: regexEnabledLabel, node: element, sandbox }),
 			expected
 		);
 	}
 });
 
-test("OperatorJS does not execute JavaScript function blocks in safeParse", () => {
+test("OperatorJS does not execute JavaScript function blocks in safeParse", async () => {
 	const expression = "$( (() => { if ($value === 'true') { return 'Enabled'; } else { return 'Disabled'; } })() )";
 
 	for (const value of ["true", "false"]) {
 		const element = createElement(value);
 		const sandbox = { $this: element };
-		assert.equal(evaluateSync({ executeAST: expression, node: element, sandbox }), "");
+		assert.equal(await evaluate({ executeAST: expression, node: element, sandbox }), "");
 	}
 });
 
-test("OperatorJS converts a backtick value to a string inside a safeParse ternary", () => {
+test("OperatorJS converts a backtick value to a string inside a safeParse ternary", async () => {
 	const expression = "$(`\u0024value` === 'true' ? 'Enabled' : 'Disabled')";
 
 	for (const [value, expected] of [["true", "Enabled"], ["false", "Disabled"]]) {
 		const element = createElement(value);
 		const sandbox = { $this: element };
-		assert.equal(evaluateSync({ executeAST: expression, node: element, sandbox }), expected);
+		assert.equal(await evaluate({ executeAST: expression, node: element, sandbox }), expected);
 	}
 });
 
@@ -187,13 +187,12 @@ test("AST conditional mapping works with an injected sandbox value", async () =>
     for (const [testing, expected] of [[true, "Enabled"], [false, "Disabled"]]) {
         const sandbox = { $testing: testing };
 
-        assert.equal(evaluateSync({ executeAST: testingLabel, sandbox }), expected);
-        assert.equal(await evaluateAsync({ executeAST: testingLabel, sandbox }), expected);
+        assert.equal(await evaluate({ executeAST: testingLabel, sandbox }), expected);
     }
 });
 
 test("AST browser globals read window and the current CoCreate namespace", async () => {
-    for (const evaluate of [evaluateSync, evaluateAsync]) {
+    {
         assert.equal(await evaluate({ executeAST: "$window" }), window);
         delete window.CoCreate;
         assert.equal(await evaluate({ executeAST: "$CoCreate" }), undefined);
@@ -212,7 +211,7 @@ test("AST browser globals read window and the current CoCreate namespace", async
 });
 
 test("AST browser global paths support assignments and preserve method receivers", async () => {
-    for (const evaluate of [evaluateSync, evaluateAsync]) {
+    {
         window.CoCreate = {
             label: "CoCreate",
             describe(value) { return `${this.label}: ${value}`; }
@@ -231,7 +230,7 @@ test("OperatorJS accepts browser globals inside expressions", async () => {
     window.window = window;
     window.CoCreate = { label: "CoCreate" };
     try {
-        for (const evaluate of [evaluateSync, evaluateAsync]) {
+        {
             assert.equal(await evaluate({ node: createElement(""), executeAST: "$(window.innerWidth)" }), 1024);
             assert.equal(await evaluate({ node: createElement(""), executeAST: "$(CoCreate.label)" }), "CoCreate");
             assert.equal(await evaluate({ node: createElement(""), executeAST: "$($window.innerWidth)" }), 1024);
@@ -247,7 +246,7 @@ test("OperatorJS accepts browser globals inside expressions", async () => {
 test("browser sandbox roots add custom bindings without replacing browser globals", async () => {
     const injectedWindow = { label: "Scoped window" };
     const custom = {};
-    for (const evaluate of [evaluateSync, evaluateAsync]) {
+    {
         const sandbox = { $window: injectedWindow, $custom: custom };
         assert.equal(await evaluate({ sandbox, executeAST: "$window" }), window);
         assert.equal(await evaluate({ sandbox, executeAST: "$custom" }), custom);

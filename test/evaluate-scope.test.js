@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { evaluateAST, evaluateAsync, evaluateSync, init } from "../src/server.js";
+import { evaluateAST, evaluate, init } from "../src/server.js";
 
 const records = [{ name: "Ada" }, { name: "Grace" }];
 const payload = {
@@ -9,17 +9,17 @@ const payload = {
     data: { object: records }
 };
 
-for (const evaluate of [evaluateSync, evaluateAsync, evaluateAST]) {
-    test(`${evaluate.name}: local scope shadows payload data and preserves the envelope`, async () => {
+for (const runner of [evaluate, evaluateAST]) {
+    test(`${runner.name}: local scope shadows payload data and preserves the envelope`, async () => {
         const scope = { object: records[1] };
-        assert.equal(await evaluate({ executeAST: "$object.name", payload, scope }), "Grace");
-        assert.equal(await evaluate({ executeAST: "$payload.object.0.name", payload, scope }), "Ada");
-        assert.equal(await evaluate({ executeAST: "$payload.object.1.name", payload, scope }), "Grace");
+        assert.equal(await runner({ executeAST: "$object.name", payload, scope }), "Grace");
+        assert.equal(await runner({ executeAST: "$payload.object.0.name", payload, scope }), "Ada");
+        assert.equal(await runner({ executeAST: "$payload.object.1.name", payload, scope }), "Grace");
     });
 }
 
 test("local scope does not replace registered server roots or reserved payload roots", async () => {
-    const result = await evaluateAsync({
+    const result = await evaluate({
         executeAST: {
             local: "$object.name",
             envelope: "$payload.object.0.name",
@@ -43,7 +43,7 @@ test("local scope does not replace registered server roots or reserved payload r
 });
 
 test("scope leaves existing sandbox, payload, and derived-data precedence unchanged", async () => {
-    const result = await evaluateAsync({
+    const result = await evaluate({
         executeAST: "$record.name",
         sandbox: { record: { name: "Sandbox" } },
         payload: {
@@ -61,7 +61,7 @@ test("explicit request and response scope survive when payload omits those roots
     const request = { rawBody: Buffer.from("original") };
     const response = { writableEnded: false };
     const requestUrl = new URL("https://tenant.example/webhooks/provider");
-    const result = await evaluateAsync({
+    const result = await evaluate({
         executeAST: {
             request: "$request",
             response: "$response",
@@ -81,7 +81,7 @@ test("local scope overrides payload request and response roots", async () => {
     init({ db: { execute() {} }, send() {}, kms: {} });
     const payloadRequest = { id: "payload" };
     const payloadResponse = { id: "payload" };
-    const result = await evaluateAsync({
+    const result = await evaluate({
         executeAST: { request: "$request", response: "$response" },
         payload: { request: payloadRequest, response: payloadResponse },
         scope: { request: { id: "scope" }, response: { id: "scope" } }
@@ -95,7 +95,7 @@ test("local scope overrides payload request and response roots", async () => {
 
 test("requestUrl scope does not replace native Node URL globals", async () => {
     init({ db: { execute() {} }, send() {}, kms: {} });
-    const result = await evaluateAsync({
+    const result = await evaluate({
         executeAST: { urlModule: "$node.url", URLConstructor: "$URL" },
         payload: {},
         scope: { requestUrl: new URL("https://tenant.example/") }

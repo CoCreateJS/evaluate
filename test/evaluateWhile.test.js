@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { evaluateSync, evaluateAsync } from "../src/core/index.js";
+import { evaluate } from "../src/core/index.js";
 
 const when = (expression, branch) => ({
     $if: { [expression]: { $eq: { $true: branch } } }
 });
 
-for (const evaluate of [evaluateSync, evaluateAsync]) {
+{
     test(`${evaluate.name}: do-while polls until the supplied API returns true`, async () => {
         let calls = 0;
         const result = await evaluate({
@@ -87,7 +87,7 @@ for (const evaluate of [evaluateSync, evaluateAsync]) {
                     after: { $throw: "After return" }
                 } } }
             });
-            assert.equal(callback(), 2);
+            assert.equal(await callback(), 2);
 
             let calls = 0;
             await evaluate({
@@ -107,7 +107,7 @@ for (const evaluate of [evaluateSync, evaluateAsync]) {
             { $while: false }, { $do: {} },
             { $do: {}, $while: false, extra: true }
         ]) {
-            await assert.rejects(async () => evaluate({ executeAST }), /one '\$do' body and one '\$while' condition/);
+            await assert.rejects(async () => await evaluate({ executeAST }), /one '\$do' body and one '\$while' condition/);
         }
     });
 
@@ -118,7 +118,7 @@ for (const evaluate of [evaluateSync, evaluateAsync]) {
             { $do: { $fail: [] }, $while: true },
             { $do: {}, $while: { $fail: [] } }
         ]) {
-            await assert.rejects(async () => evaluate({ sandbox, executeAST }), candidate => candidate === error);
+            await assert.rejects(async () => await evaluate({ sandbox, executeAST }), candidate => candidate === error);
         }
     });
 }
@@ -126,7 +126,7 @@ for (const evaluate of [evaluateSync, evaluateAsync]) {
 test("async do-while awaits each API response before checking and calling again", async () => {
     const events = [];
     let calls = 0;
-    await evaluateAsync({
+    await evaluate({
         sandbox: {
             async TestAPI() {
                 const call = ++calls;
@@ -150,13 +150,13 @@ test("async while awaits condition calls and a scoped Promise condition", async 
         const body = { "$state.calls": "$($state.calls + 1)" };
         const condition = { $check: [] };
         const executeAST = doFirst ? { $do: body, $while: condition } : { $while: condition, $do: body };
-        await evaluateAsync({
+        await evaluate({
             sandbox: { state, check: async () => state.calls < 3 }, executeAST
         });
         assert.equal(state.calls, 3);
     }
     let calls = 0;
-    await evaluateAsync({
+    await evaluate({
         sandbox: { ready: Promise.resolve(false), work: () => ++calls },
         executeAST: { $do: { $work: [] }, $while: "$ready" }
     });

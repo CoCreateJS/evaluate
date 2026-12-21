@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {evaluateSync,evaluateAsync} from '../src/core/index.js';
-for(const evaluate of [evaluateSync,evaluateAsync]) {
+import { evaluate } from '../src/core/index.js';
+{
  test(`${evaluate.name}: mixed object resolves method once and preserves receiver`,async()=>{
   let reads=0; const object={n:4,get add(){reads++;return function(x){return this.n+x}}};
   assert.deepEqual(await evaluate({executeAST:{label:'literal','$object.add':3},sandbox:{object}}),{label:'literal','$object.add':7});

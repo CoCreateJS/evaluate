@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateSync, evaluateAsync } from '../src/server.js';
+import { evaluate } from '../src/server.js';
 
-for (const evaluate of [evaluateSync, evaluateAsync]) {
+{
     test(`${evaluate.name}: falsy primitive methods retain their receiver`, async () => {
         const sandbox = { zero: 0, no: false, empty: '' };
 
