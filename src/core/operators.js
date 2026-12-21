@@ -25,12 +25,10 @@ import { registerOperators } from "./globalOperators.js";
 const isBrowser = typeof window !== "undefined";
 
 // Late-binding references dynamically set at boot time to decouple circular import loops
-let evaluateSyncRef = null;
-let evaluateAsyncRef = null;
+let evaluateRef = null;
 
-export function setEvaluators(syncFn, asyncFn) {
-    evaluateSyncRef = syncFn;
-    evaluateAsyncRef = asyncFn;
+export function setEvaluator(fn) {
+    evaluateRef = fn;
 }
 
 function parseExpression(expression) {
@@ -502,22 +500,11 @@ export const customOperators = new Map([
             return safeParse(expression, this.registry);
         },
         $evaluate: function (expression) {
-            if (!evaluateSyncRef) {
+            if (!evaluateRef) {
                 console.warn("[Operator Engine] Evaluate reference not registered.");
                 return expression;
             }
-            return evaluateSyncRef({
-                executeAST: parseExpression(expression),
-                node: this.element,
-                registry: this.registry
-            });
-        },
-        $evaluateAsync: async function (expression) {
-            if (!evaluateAsyncRef) {
-                console.warn("[Operator Engine] Evaluate async reference not registered.");
-                return expression;
-            }
-            return await evaluateAsyncRef({
+            return evaluateRef({
                 executeAST: parseExpression(expression),
                 node: this.element,
                 registry: this.registry
