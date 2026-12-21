@@ -477,7 +477,7 @@ class ExpressionParser {
         this.consume(); return unref(value);
     }
     finishPath(owner, property) {
-        if (this.lazy && owner != null && !(property in Object(owner)) && !isList(owner) && typeof owner.load === "function") {
+        if (owner != null && !(property in Object(owner)) && !isList(owner) && typeof owner.load === "function") {
             return this.suspendOn(owner.load(), component => this.callOrReference(component, property));
         }
         return this.callOrReference(owner, property);
