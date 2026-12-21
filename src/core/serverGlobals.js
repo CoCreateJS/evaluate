@@ -68,13 +68,12 @@ export const serverGlobals = {
 };
 
 for (const name of serverModules) {
-    const key = name;
-    Object.defineProperty(node, key, {
+    Object.defineProperty(node, name, {
         enumerable: true,
         configurable: true,
         get() { return getBuiltinModule(`node:${name}`); },
         set(value) {
-            Object.defineProperty(this, key, {
+            Object.defineProperty(this, name, {
                 value, writable: true, configurable: true, enumerable: true
             });
         }
