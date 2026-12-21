@@ -216,7 +216,7 @@ class ExpressionParser {
             if (!active) continue;
             if (op === "||") left = value || unref(right);
             else if (op === "&&") left = value && unref(right);
-            else if (precedence === 5) left = this.comparisonValue(active, left, op, right);
+            else if (precedence === 5) left = this.comparisonValue(left, op, right);
             else if (op === "+") left = unref(left) + unref(right);
             else if (op === "-") left = unref(left) - unref(right);
             else if (op === "*") left = unref(left) * unref(right);
@@ -225,8 +225,7 @@ class ExpressionParser {
         }
         return left;
     }
-    comparisonValue(active, left, op, right) {
-        if (!active) return left;
+    comparisonValue(left, op, right) {
         const l = unref(left), r = unref(right);
         if (op === ">") return l > r;
         if (op === "<") return l < r;
