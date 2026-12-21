@@ -5,7 +5,7 @@ import {
     getValue,
     resolveReference,
     invokeStructured,
-    setEvaluators,
+    setEvaluator,
     customOperators,
     globalOperatorNames,
     baseSandboxScope,
@@ -153,14 +153,6 @@ function finishControl(control) {
     if (!(control instanceof ASTControl)) throw control;
     if (control.type === "$return") return control.value;
     throw new SyntaxError(`AST '${control.type}' requires an enclosing loop in the same function.`);
-}
-
-export function evaluateSync(options = {}) {
-    try {
-        return executeRecursive(normalizeEvaluationOptions(options), false);
-    } catch (control) {
-        return finishControl(control);
-    }
 }
 
 export async function evaluate(options = {}) {
@@ -1072,9 +1064,8 @@ export async function evaluateAST({ node, executeAST, payload, sandbox = {}, sco
     return await evaluate({ node, executeAST, payload, sandbox, scope });
 }
 
-setEvaluators(evaluateSync, evaluate);
+setEvaluator(evaluate);
 
 // Transitional alias until the public entry points are consolidated.
-export { evaluate as evaluateAsync };
 
 export default evaluate;
