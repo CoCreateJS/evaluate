@@ -649,7 +649,7 @@ function parseConditionalValue(value, evaluate) {
 
 function resolveConditionalValue(value, context, asyncMode) {
     if (typeof value === "string" && value.startsWith("$")) {
-        const resolved = resolveReference(value, context.registry, context.sandbox, false, asyncMode);
+        const resolved = resolveReference(value, context.registry, context.sandbox, false);
         const read = scoped => {
             if (scoped.found || /^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(value)) {
                 return asyncMode ? toExecutionPromise(scoped.value) || scoped.value : scoped.value;
@@ -679,8 +679,7 @@ function executeConditional(targetNode, structuralKey, context, asyncMode) {
                 value,
                 context.registry,
                 context.sandbox,
-                false,
-                asyncMode
+                false
             );
             return resolved instanceof Promise
                 ? resolved.then(result => result.found)
@@ -862,7 +861,7 @@ function executeStructuredObject(targetNode, keys, context, asyncMode) {
     }
 
     if (structuralKey?.startsWith("$")) {
-        const resolved = resolveReference(structuralKey, registry, sandbox, true, asyncMode);
+        const resolved = resolveReference(structuralKey, registry, sandbox, true);
         return continuationFor(resolved, asyncMode, operator =>
             operator.found || operator.assignmentScope
                 ? invokeOperator(structuralKey, operator, targetNode[structuralKey], context, asyncMode)
@@ -902,7 +901,7 @@ function executeStructuredEntries(targetNode, keys, context, asyncMode) {
         if (key === "$return") return executeReturn(targetNode[key], context, asyncMode);
 
         if (key.startsWith("$")) {
-            const resolved = resolveReference(key, registry, sandbox, true, asyncMode);
+            const resolved = resolveReference(key, registry, sandbox, true);
             return continuationFor(resolved, asyncMode, operator => {
                 if (typeof operator.value === "function" || operator.assignmentScope) {
                     if (requiresStructuralDispatch(key)) {
@@ -1038,7 +1037,7 @@ function resolveInlinePlaceholders(str, context, asyncMode) {
             const [placeholder, variablePath] = match;
             const evaluate = () => executeRecursive({ executeAST: variablePath, ...context }, asyncMode);
             if (/^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(variablePath)) {
-                const resolved = resolveReference(variablePath, context.registry, context.sandbox, false, asyncMode);
+                const resolved = resolveReference(variablePath, context.registry, context.sandbox, false);
                 if (resolved instanceof Promise) {
                     return resolved.then(value => {
                         if (!value.found || value.value === variablePath) return next();
