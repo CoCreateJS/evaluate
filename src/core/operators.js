@@ -829,7 +829,7 @@ function plainReferencePlan(value, registry) {
     return matches;
 }
 
-export async function processOperators(element, value, exclude = [], parent, params = [], objectRegistry = new Map()) {
+export async function processOperators(element, value, exclude = [], parent, params = [], objectRegistry = new Map(), attemptedReference) {
     if (typeof value !== "string" || (!value.includes("$") && !value.includes("ObjectId()") && !value.includes("`") && !value.includes("__OBJ_"))) return value;
     // Only nested expressions need this extra preflight; direct math validates itself.
     if (/\$\s*\(/.test(value) && /\$[\s\S]*\$|\$[\s\S]*`|ObjectId\(/.test(value)) {
@@ -867,7 +867,8 @@ export async function processOperators(element, value, exclude = [], parent, par
         if (lazyMath) {
             resolvedValue = evaluateConditionalMath(args, element, objectRegistry, exclude, params, false);
         } else if (scoped) {
-            const reference = await resolveReference(textToReplace, objectRegistry);
+            const reference = attemptedReference && textToReplace === value
+                ? attemptedReference : await resolveReference(textToReplace, objectRegistry);
             foundReference = reference.found;
             resolvedValue = reference.value;
         } else if (stringLiteral && layers > 1) {
@@ -935,7 +936,7 @@ export async function resolveReference(expression, registry, sandbox, operation 
     else return { found: false, value: undefined };
     const assignmentScope = operation && path.length && value !== null &&
         (typeof value === "object" || typeof value === "function") ? { [root]: value } : undefined;
-    return { ...await readPath(value, path), assignmentScope };
+    return { ...await readPath(value, path), assignmentScope, attempted: true };
 }
 
 export async function getValue(expression, { node, registry = new Map(), sandbox } = {}) {
@@ -948,14 +949,14 @@ export async function getValue(expression, { node, registry = new Map(), sandbox
         return scoped.value;
     }
     // Direct callers may supply a sandbox without constructing a registry.
-    if (sandbox && !(sandbox instanceof Map) && registry.size === 0) {
+    if (!scoped.attempted && sandbox && !(sandbox instanceof Map) && registry.size === 0) {
         for (const key of Object.keys(sandbox)) {
             if (!registry.has(key) && !registry.has(key.startsWith("$") ? key.slice(1) : "$" + key)) {
                 registry.set(key, sandbox[key]);
             }
         }
     }
-    return processOperators(node || null, expression, [], null, [], registry);
+    return processOperators(node || null, expression, [], null, [], registry, scoped.attempted ? scoped : undefined);
 }
 
 function isClassLike(func) {
