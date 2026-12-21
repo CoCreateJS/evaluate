@@ -176,7 +176,7 @@ class ExpressionParser {
             }
             if (validateOnly) return true;
             this.position = 0;
-            const result = await this.parse();
+            const result = await (this.tokens.length === 1 ? this.parsePrimary(true) : this.parse());
             return this.peek() === undefined ? await unref(result) : null;
         } catch (error) {
             console.warn(`safeParse error: ${error.message} (Expr: "${this.expression}")`, error);
