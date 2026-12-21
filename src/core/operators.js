@@ -637,7 +637,7 @@ function splitArguments(args) {
     return parsedArgs;
 }
 
-function processValues(elements, operator, args, parent, objectRegistry) {
+function processValues(elements, operator, args, objectRegistry) {
     let parsedArgs;
     const hasCustomOperator = customOperators.has(operator);
     const customOp = customOperators.get(operator);
@@ -775,7 +775,7 @@ export async function unpackTokens(val, registry) {
     return result + val.slice(end);
 }
 
-async function resolveOperator(element, operator, args, parent, params, objectRegistry, exclude) {
+async function resolveOperator(element, operator, args, params, objectRegistry, exclude) {
     // Query operators receive selector syntax (for example "$closest form input").
     // Let queryElements interpret its traversal tokens instead of treating
     // them as nested AST operators.
@@ -806,7 +806,7 @@ async function resolveOperator(element, operator, args, parent, params, objectRe
 
     if (operator === "$" && typeof args === "string")
         return safeParse(args, objectRegistry);
-    return processValues(targetElements, operator, args, parent, objectRegistry);
+    return processValues(targetElements, operator, args, objectRegistry);
 }
 
 // A conservative lexical plan for independent references in plain text.
@@ -881,7 +881,7 @@ export async function processOperators(element, value, exclude = [], parent, par
             );
             resolvedValue = String(await getValue(args, { node: element, registry: objectRegistry, sandbox: scope }));
         } else {
-            resolvedValue = resolveOperator(element, operator, args, parent, params, objectRegistry, exclude);
+            resolvedValue = resolveOperator(element, operator, args, params, objectRegistry, exclude);
         }
         resolvedValue = await resolvedValue;
         if (resolvedValue === undefined && !foundReference && !globalOperatorNames.has(operator)) {
