@@ -1,3 +1,4 @@
+import { evaluate } from "./index.js";
 /********************************************************************************
  * Copyright (C) 2026 CoCreate and Contributors.
  *
@@ -23,13 +24,6 @@ import { sharedGlobals } from "./sharedGlobals.js";
 import { registerOperators } from "./globalOperators.js";
 
 const isBrowser = typeof window !== "undefined";
-
-// Late-binding references dynamically set at boot time to decouple circular import loops
-let evaluateRef = null;
-
-export function setEvaluator(fn) {
-    evaluateRef = fn;
-}
 
 function parseExpression(expression) {
     if (typeof expression !== "string") return expression;
@@ -330,11 +324,7 @@ export const customOperators = new Map([
             return safeParse(expression, this.registry);
         },
         $evaluate: function (expression) {
-            if (!evaluateRef) {
-                console.warn("[Operator Engine] Evaluate reference not registered.");
-                return expression;
-            }
-            return evaluateRef({
+            return evaluate({
                 executeAST: parseExpression(expression),
                 node: this.element,
                 registry: this.registry
