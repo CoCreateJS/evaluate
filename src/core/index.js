@@ -271,19 +271,11 @@ async function executeForLoop({ body, variable, shouldAwait }, source, context) 
         throw new TypeError("AST '$for' source is not iterable.");
     }
     let result;
-    async function* values() {
-        if (shouldAwait) {
-            yield* source;
-        } else {
-            for (const value of source) yield { value };
-        }
-    }
-    for await (const item of values()) {
-        const value = shouldAwait ? item : item.value;
+    async function iterate(value) {
         try {
             if (literalArrayItem(body)) {
                 result = body;
-                continue;
+                return true;
             }
             const { iterationSandbox, iterationRegistry } = createIterationScope({
                 sandbox: context.sandbox, registry: context.registry, variable, value
@@ -294,8 +286,18 @@ async function executeForLoop({ body, variable, shouldAwait }, source, context) 
             });
         } catch (control) {
             if (!(control instanceof ASTControl)) throw control;
-            if (control.type === "$break") break;
+            if (control.type === "$break") return false;
             if (control.type !== "$continue") throw control;
+        }
+        return true;
+    }
+    if (shouldAwait) {
+        for await (const value of source) {
+            if (!await iterate(value)) break;
+        }
+    } else {
+        for (const value of source) {
+            if (!await iterate(value)) break;
         }
     }
     return result;
