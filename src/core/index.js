@@ -556,11 +556,8 @@ async function executeRecursive({ executeAST, sandbox, node, registry, sequentia
         if (bind === undefined) return callback;
         return callback.bind(await executeRecursive({ executeAST: bind, ...context }));
     }
-    if (structuralKey === "$for") {
-        return executeLoop(targetNode, keys, context);
-    }
     const executionKind = requiresComplexExecution(keys);
-    if (executionKind === "loop") {
+    if (structuralKey === "$for" || executionKind === "loop") {
         return executeLoop(targetNode, keys, context);
     }
     if (executionKind) {
@@ -571,22 +568,15 @@ async function executeRecursive({ executeAST, sandbox, node, registry, sequentia
 
 function requiresComplexExecution(keys) {
     let isComplex = false;
-    let isLoop = false;
     for (const key of keys) {
-        if (key === "$do" || key === "$while") {
-            isLoop = true;
-            isComplex = true;
-        } else if (key === "$break" || key === "$continue" || key === "$return" ||
-            key === "$await" || key === "$function" || key === "$async" || key === "$for" ||
-            key === "$null" || (key.startsWith("$") && !reservedDataKey(key))) {
-            isComplex = true;
-        }
+        if (key === "$do" || key === "$while") return "loop";
+        if (key.startsWith("$") && !reservedDataKey(key)) isComplex = true;
     }
-    return isLoop ? "loop" : isComplex;
+    return isComplex;
 }
 
 async function executeStructuredObject(targetNode, keys, context) {
-    const { sandbox, node, registry, sequential } = context;
+    const { sandbox, registry } = context;
     const structuralKey = keys.length === 1 ? keys[0] : undefined;
     if (structuralKey?.startsWith("$") && structuralKey.includes(".$")) {
         throw new Error(`AST operators must be composed as nested objects, not '${structuralKey}'.`);
