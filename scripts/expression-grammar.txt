@@ -255,7 +255,7 @@ parsePrimary(active) {
         return value;
     }
 
-    const parent = readPath(value, path.slice(1, -1), true, this.lazy);
+    const parent = readPath(value, path.slice(1, -1), true);
     return parent instanceof Promise
         ? this.suspendOn(parent, resolved => resolved.found ? this.finishPath(resolved.value, path[path.length - 1]) : undefined)
         : parent.found ? this.finishPath(parent.value, path[path.length - 1]) : undefined;
