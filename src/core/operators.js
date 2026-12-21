@@ -1141,13 +1141,6 @@ export function processOperators(element, value, exclude = [], parent, params = 
     return processedValue;
 }
 
-export async function processOperatorsAsync(element, value, exclude = [], parent, params = [], objectRegistry = new Map()) {
-    let result = processOperators(element, value, exclude, parent, params, objectRegistry, true);
-    const pending = result?.params === params ? params.filter(p => p instanceof Promise) : [];
-    try { return await resumeOperators(element, result, exclude, parent, objectRegistry, undefined, true); }
-    finally { for (const promise of pending) { const index = params.indexOf(promise); if (index !== -1) params.splice(index, 1); } }
-}
-
 async function resumeOperators(element, result, exclude, parent, objectRegistry, collected, lazy = false) {
     while (result && typeof result === "object" && result.params) {
         const resolvedParams = await Promise.all(result.params);
