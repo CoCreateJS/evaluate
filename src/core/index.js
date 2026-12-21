@@ -513,7 +513,7 @@ async function invokeOperator(key, resolvedOperator, param, context) {
 
 async function executeRecursive({ executeAST, sandbox, node, registry, sequential = false } = {}) {
     const targetNode = executeAST !== undefined ? executeAST : node;
-    if (targetNode === null || targetNode === undefined || literalArrayItem(targetNode)) return targetNode;
+    if (targetNode === undefined || literalArrayItem(targetNode)) return targetNode;
     if (!registry) {
         if (!(sandbox instanceof Map)) {
             const activeScope = Object.create(baseSandboxScope);
