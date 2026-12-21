@@ -143,14 +143,10 @@ const TOKEN_CACHE_LIMIT = 256;
 const comparisonOperators = new Set([">", "<", ">=", "<=", "===", "!==", "==", "!="]);
 
 export function safeParse(expression, registry = new Map(), validateOnly = false) {
-    return parseMathExpression(expression, registry, undefined, false, validateOnly);
+    return parseMathExpression(expression, registry, undefined, validateOnly);
 }
 
-function safeParseDeferred(expression, registry = new Map(), deferred, lazy = false) {
-    return parseMathExpression(expression, registry, deferred, lazy, false);
-}
-
-function parseMathExpression(expression, registry, deferred, lazy, validateOnly) {
+function parseMathExpression(expression, registry, deferred, validateOnly = false) {
     if (typeof expression !== "string") return expression;
     const currentExpr = expression.trim();
     if (!currentExpr) return null;
@@ -165,7 +161,7 @@ function parseMathExpression(expression, registry, deferred, lazy, validateOnly)
             tokenCache.set(currentExpr, tokens);
         }
     }
-    return new ExpressionParser(tokens, registry, deferred, lazy, expression).run(validateOnly);
+    return new ExpressionParser(tokens, registry, deferred, expression).run(validateOnly);
 }
 
 class Suspension {
@@ -173,12 +169,11 @@ class Suspension {
 }
 
 class ExpressionParser {
-    constructor(tokens, registry, deferred, lazy, expression) {
+    constructor(tokens, registry, deferred, expression) {
         this.tokens = tokens;
         this.position = 0;
         this.registry = registry;
         this.deferred = deferred;
-        this.lazy = lazy;
         this.expression = expression;
     }
     peek() { return this.tokens[this.position]; }
@@ -639,7 +634,7 @@ function evaluateConditionalMath(args, element, registry, exclude, params, valid
         i = end - 1;
     }
     const masked = expression + args.slice(start);
-    return validateOnly ? safeParse(masked, registry, true) : safeParseDeferred(masked, registry, deferred, lazy);
+    return validateOnly ? safeParse(masked, registry, true) : parseMathExpression(masked, registry, deferred);
 }
 
 // Validate nested math before the inside-out matcher can execute its children.
@@ -972,7 +967,7 @@ export function unpackTokens(val, registry, lazy = false) {
             result += val.slice(end, match.index);
             base = match[0].match(/^__OBJ_\d+__/)[0];
             parsed = lazy
-                ? match[0] === base ? registry.get(base) : safeParseDeferred(match[0], registry, new Map(), true)
+                ? match[0] === base ? registry.get(base) : parseMathExpression(match[0], registry, new Map())
                 : safeParse(match[0], registry);
             if (lazy && parsed != null && (typeof parsed === "object" || typeof parsed === "function")) {
                 let then;
@@ -1033,7 +1028,7 @@ function resolveOperator(element, operator, args, parent, params, objectRegistry
         // Numeric expressions cannot traverse a loadable property.
         return /^[\d\s.+\-*/%()?:<>=!&|]+$/.test(args)
             ? safeParse(args, objectRegistry)
-            : safeParseDeferred(args, objectRegistry, new Map(), true);
+            : parseMathExpression(args, objectRegistry, new Map());
     let value = processValues(targetElements, operator, args, parent, objectRegistry);
     return value;
 }
