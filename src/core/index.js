@@ -726,50 +726,22 @@ async function executeArray(items, context) {
     return results;
 }
 
-function resolveInlinePlaceholders(str, context) {
+async function resolveInlinePlaceholders(str, context) {
     let result = str;
-    const regex = /\{\{\s*([\w\W]+?)\s*\}\}/g;
-
-    function replace(placeholder, value) {
-        const replacement = typeof value === "object" ? JSON.stringify(value) : String(value);
-        result = result.replace(placeholder, replacement);
-    }
-
-    function next() {
-        let match;
-        while ((match = regex.exec(str)) !== null) {
-            const [placeholder, variablePath] = match;
-            let value;
-            if (/^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(variablePath)) {
-                const resolved = resolveReference(variablePath, context.registry, context.sandbox, false);
-                if (resolved instanceof Promise) {
-                    return resolved.then(reference => {
-                        if (!reference.found || reference.value === variablePath) return next();
-                        return Promise.resolve(reference.value).then(value => {
-                            replace(placeholder, value);
-                            return next();
-                        });
-                    });
-                }
-                if (!resolved.found || resolved.value === variablePath) continue;
-                value = ["$true", "$false", "$null", "$undefined"].includes(variablePath)
-                    ? executeRecursive({ executeAST: variablePath, ...context })
-                    : resolved.value;
-            } else {
-                value = executeRecursive({ executeAST: variablePath, ...context });
-            }
-            if (value instanceof Promise) {
-                return value.then(value => {
-                    replace(placeholder, value);
-                    return next();
-                });
-            }
-            replace(placeholder, value);
+    for (const [placeholder, variablePath] of str.matchAll(/\{\{\s*([\w\W]+?)\s*\}\}/g)) {
+        let value;
+        if (/^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(variablePath)) {
+            const reference = await resolveReference(variablePath, context.registry, context.sandbox, false);
+            if (!reference.found || reference.value === variablePath) continue;
+            value = ["$true", "$false", "$null", "$undefined"].includes(variablePath)
+                ? await executeRecursive({ ...context, executeAST: variablePath })
+                : await reference.value;
+        } else {
+            value = await executeRecursive({ ...context, executeAST: variablePath });
         }
-        return result;
+        result = result.replace(placeholder, typeof value === "object" ? JSON.stringify(value) : String(value));
     }
-
-    return next();
+    return result;
 }
 
 export async function evaluateAST({ node, executeAST, payload, sandbox = {}, scope } = {}) {
