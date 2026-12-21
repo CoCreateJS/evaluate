@@ -1,123 +1,57 @@
-// Canonical shared grammar. Continuations are created only when a rule suspends.
-// Canonical grammar. Rules return values immediately and construct a continuation
-// only when a nested rule actually suspends.
-isSuspension(value) { return value instanceof Suspension; }
-continueValue(value, continuation) {
-    const resume = value.resume;
-    value.resume = result => {
-        const next = resume(result);
-        return this.isSuspension(next) ? this.continueValue(next, continuation) : continuation(next);
-    };
-    return value;
-}
-suspendOn(value, continuation = result => result) {
-    return new Suspension(Promise.resolve(value), continuation);
-}
-finish(value) {
-    if (!this.isSuspension(value)) return value;
-    return value.promise.then(result => {
-        const next = value.resume(result);
-        return this.isSuspension(next) ? this.finish(next) : next;
-    });
-}
-
+// Canonical asynchronous expression grammar.
 parse(active = true) { return this.parseAssignment(active); }
 
-parseAssignment(active) {
-    const left = this.parseTernary(active);
-    return this.isSuspension(left)
-        ? this.continueValue(left, value => this.assignmentRight(active, value))
-        : this.assignmentRight(active, left);
-}
-assignmentRight(active, left) {
+async parseAssignment(active) {
+    const left = await this.parseTernary(active);
     if (this.peek() !== "=") return left;
     this.consume();
-    const right = this.parseAssignment(active);
-    return this.isSuspension(right)
-        ? this.continueValue(right, value => this.assignmentDone(active, left, value))
-        : this.assignmentDone(active, left, right);
-}
-assignmentDone(active, left, right) {
+    const right = await this.parseAssignment(active);
     if (!active) return undefined;
     const value = unref(right);
     return left instanceof Ref ? left.set(value) : value;
 }
 
-parseTernary(active) {
-    const left = this.parseOr(active);
-    return this.isSuspension(left)
-        ? this.continueValue(left, value => this.ternaryCondition(active, value))
-        : this.ternaryCondition(active, left);
-}
-ternaryCondition(active, left) {
+async parseTernary(active) {
+    const left = await this.parseOr(active);
     if (this.peek() !== "?") return left;
     this.consume();
     const condition = active && Boolean(unref(left));
-    const yes = this.parseAssignment(condition);
-    return this.isSuspension(yes)
-        ? this.continueValue(yes, value => this.ternaryYes(active, condition, value))
-        : this.ternaryYes(active, condition, yes);
-}
-ternaryYes(active, condition, yes) {
+    const yes = await this.parseAssignment(condition);
     if (this.peek() !== ":") throw new SyntaxError("Expected ':'");
     this.consume();
-    const no = this.parseAssignment(active && !condition);
-    return this.isSuspension(no)
-        ? this.continueValue(no, value => active ? unref(condition ? yes : value) : undefined)
-        : active ? unref(condition ? yes : no) : undefined;
+    const no = await this.parseAssignment(active && !condition);
+    return active ? unref(condition ? yes : no) : undefined;
 }
 
-parseOr(active) {
-    const left = this.parseAnd(active);
-    return this.isSuspension(left)
-        ? this.continueValue(left, value => this.orLoop(active, value))
-        : this.orLoop(active, left);
-}
-orLoop(active, left) {
+async parseOr(active) {
+    let left = await this.parseAnd(active);
     while (this.peek() === "||") {
         this.consume();
         const value = active ? unref(left) : undefined;
-        const right = this.parseAnd(active && !value);
-        if (this.isSuspension(right)) return this.continueValue(right, result => this.orLoop(active, active ? value || unref(result) : undefined));
+        const right = await this.parseAnd(active && !value);
         left = active ? value || unref(right) : undefined;
     }
     return left;
 }
 
-parseAnd(active) {
-    const left = this.parseComparison(active);
-    return this.isSuspension(left)
-        ? this.continueValue(left, value => this.andLoop(active, value))
-        : this.andLoop(active, left);
-}
-andLoop(active, left) {
+async parseAnd(active) {
+    let left = await this.parseComparison(active);
     while (this.peek() === "&&") {
         this.consume();
         const value = active ? unref(left) : undefined;
-        const right = this.parseComparison(active && Boolean(value));
-        if (this.isSuspension(right)) return this.continueValue(right, result => this.andLoop(active, active ? value && unref(result) : undefined));
+        const right = await this.parseComparison(active && Boolean(value));
         left = active ? value && unref(right) : undefined;
     }
     return left;
 }
 
-parseComparison(active) {
-    const left = this.parseAdditive(active);
-    return this.isSuspension(left)
-        ? this.continueValue(left, value => this.comparisonLoop(active, value))
-        : this.comparisonLoop(active, left);
-}
-comparisonLoop(active, left) {
+async parseComparison(active) {
+    let left = await this.parseAdditive(active);
     while (comparisonOperators.has(this.peek())) {
         const op = this.consume();
-        const right = this.parseAdditive(active);
-        if (this.isSuspension(right)) return this.continueValue(right, value => this.comparisonDone(active, left, op, value));
-        left = this.comparisonValue(active, left, op, right);
+        left = this.comparisonValue(active, left, op, await this.parseAdditive(active));
     }
     return left;
-}
-comparisonDone(active, left, op, right) {
-    return this.comparisonLoop(active, this.comparisonValue(active, left, op, right));
 }
 comparisonValue(active, left, op, right) {
     if (!active) return left;
@@ -133,37 +67,21 @@ comparisonValue(active, left, op, right) {
     return left;
 }
 
-parseAdditive(active) {
-    const left = this.parseMultiplicative(active);
-    return this.isSuspension(left)
-        ? this.continueValue(left, value => this.additiveLoop(active, value))
-        : this.additiveLoop(active, left);
-}
-additiveLoop(active, left) {
+async parseAdditive(active) {
+    let left = await this.parseMultiplicative(active);
     while (this.peek() === "+" || this.peek() === "-") {
         const op = this.consume();
-        const right = this.parseMultiplicative(active);
-        if (this.isSuspension(right)) return this.continueValue(right, value => this.additiveDone(active, left, op, value));
+        const right = await this.parseMultiplicative(active);
         if (active) left = op === "+" ? unref(left) + unref(right) : unref(left) - unref(right);
     }
     return left;
 }
-additiveDone(active, left, op, right) {
-    const value = active ? op === "+" ? unref(left) + unref(right) : unref(left) - unref(right) : undefined;
-    return this.additiveLoop(active, value);
-}
 
-parseMultiplicative(active) {
-    const left = this.parsePrimary(active);
-    return this.isSuspension(left)
-        ? this.continueValue(left, value => this.multiplicativeLoop(active, value))
-        : this.multiplicativeLoop(active, left);
-}
-multiplicativeLoop(active, left) {
+async parseMultiplicative(active) {
+    let left = await this.parsePrimary(active);
     while (this.peek() === "*" || this.peek() === "/" || this.peek() === "%") {
         const op = this.consume();
-        const right = this.parsePrimary(active);
-        if (this.isSuspension(right)) return this.continueValue(right, value => this.multiplicativeDone(active, left, op, value));
+        const right = await this.parsePrimary(active);
         if (!active) continue;
         if (op === "*") left = unref(left) * unref(right);
         if (op === "/") left = unref(left) / unref(right);
@@ -171,115 +89,76 @@ multiplicativeLoop(active, left) {
     }
     return left;
 }
-multiplicativeDone(active, left, op, right) {
-    let value = left;
-    if (active) {
-        if (op === "*") value = unref(left) * unref(right);
-        if (op === "/") value = unref(left) / unref(right);
-        if (op === "%") value = unref(left) % unref(right);
-    }
-    return this.multiplicativeLoop(active, value);
-}
 
-parseArguments(active, args = []) {
-    if (this.peek() === ")") { this.consume(); return args; }
-    const value = this.parse(active);
-    return this.isSuspension(value)
-        ? this.continueValue(value, result => this.argumentDone(active, args, result))
-        : this.argumentDone(active, args, value);
-}
-argumentDone(active, args, value) {
-    args.push(active ? unref(value) : undefined);
-    if (this.peek() === ",") { this.consume(); return this.parseArguments(active, args); }
+async parseArguments(active) {
+    const args = [];
+    if (this.peek() !== ")") {
+        do {
+            const value = await this.parse(active);
+            args.push(active ? unref(value) : undefined);
+            if (this.peek() !== ",") break;
+            this.consume();
+        } while (true);
+    }
     if (this.peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
     this.consume();
     return args;
 }
 
-parsePrimary(active) {
+async parsePrimary(active) {
     const token = this.consume();
     if (!token || !/^(?:[\w]|['"(\-!])/.test(token)) throw new SyntaxError("Expected expression");
+    if (token === "(") {
+        const value = await this.parse(active);
+        if (this.peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
+        this.consume();
+        return active ? unref(value) : undefined;
+    }
+    if (token === "-" || token === "!") {
+        const value = await this.parsePrimary(active);
+        return active ? token === "-" ? -unref(value) : !unref(value) : undefined;
+    }
     if (!active) {
-        if (token === "-" || token === "!") return this.parsePrimary(false);
-        if (token === "(") {
-            const inner = this.parse(false);
-            return this.isSuspension(inner) ? this.continueValue(inner, () => this.closeSkippedGroup()) : this.closeSkippedGroup();
-        }
         if (this.peek() === "(") {
             this.consume();
-            if (this.peek() === ")") { this.consume(); return undefined; }
-            const args = this.parseArguments(false);
-            return this.isSuspension(args) ? this.continueValue(args, () => undefined) : undefined;
+            await this.parseArguments(false);
         }
         return undefined;
     }
-    if (this.deferred?.has(token)) {
-        const value = this.deferred.get(token)();
-        return value instanceof Promise || (value != null && (typeof value === "object" || typeof value === "function") && typeof value.then === "function")
-            ? this.suspendOn(value) : value;
-    }
+    if (this.deferred?.has(token)) return this.deferred.get(token)();
     if (/^\d/.test(token)) return parseFloat(token);
     if (token.startsWith("'") || token.startsWith('"')) return token.slice(1, -1);
     if (token === "true") return true;
     if (token === "false") return false;
-    if (token === "(") {
-        const inner = this.parse();
-        return this.isSuspension(inner) ? this.continueValue(inner, value => this.closeGroup(value)) : this.closeGroup(inner);
-    }
-    if (token === "-") {
-        const inner = this.parsePrimary(true);
-        return this.isSuspension(inner) ? this.continueValue(inner, value => -unref(value)) : -unref(inner);
-    }
-    if (token === "!") {
-        const inner = this.parsePrimary(true);
-        return this.isSuspension(inner) ? this.continueValue(inner, value => !unref(value)) : !unref(inner);
-    }
     if (mathConstants.hasOwnProperty(token)) return mathConstants[token];
 
     const path = token.split(".");
     const baseToken = path[0];
     let value;
-    if (this.registry && typeof this.registry.get === "function" && this.registry.has(baseToken)) value = this.registry.get(baseToken);
+    if (this.registry?.has(baseToken)) value = this.registry.get(baseToken);
     else if (typeof window !== "undefined" && window[baseToken]) value = window[baseToken];
     if (path.length === 1) {
         if (this.peek() === "(" && mathFunctions.hasOwnProperty(token)) {
             this.consume();
-            const args = this.parseArguments(true);
-            return this.isSuspension(args) ? this.continueValue(args, result => invoke(mathFunctions[token], mathFunctions, result)) : invoke(mathFunctions[token], mathFunctions, args);
+            return invoke(mathFunctions[token], mathFunctions, await this.parseArguments(true));
         }
         if (this.peek() === "(" && typeof value === "function") {
             this.consume();
-            const args = this.parseArguments(true);
-            return this.isSuspension(args) ? this.continueValue(args, result => invoke(value, undefined, result)) : invoke(value, undefined, args);
+            return invoke(value, undefined, await this.parseArguments(true));
         }
         return value;
     }
 
-    const parent = readPath(value, path.slice(1, -1), true);
-    return parent instanceof Promise
-        ? this.suspendOn(parent, resolved => resolved.found ? this.finishPath(resolved.value, path[path.length - 1]) : undefined)
-        : parent.found ? this.finishPath(parent.value, path[path.length - 1]) : undefined;
-}
-closeSkippedGroup() {
-    if (this.peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
-    this.consume(); return undefined;
-}
-closeGroup(value) {
-    if (this.peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
-    this.consume(); return unref(value);
-}
-finishPath(owner, property) {
-    if (owner != null && !(property in Object(owner)) && !isList(owner) && typeof owner.load === "function") {
-        return this.suspendOn(owner.load(), component => this.callOrReference(component, property));
-    }
-    return this.callOrReference(owner, property);
-}
-callOrReference(owner, property) {
+    const parent = await readPath(value, path.slice(1, -1), true);
+    if (!parent.found) return undefined;
+    let owner = parent.value;
+    const property = path[path.length - 1];
+    if (owner != null && !(property in Object(owner)) && !isList(owner) && typeof owner.load === "function")
+        owner = await owner.load();
     const ref = new Ref(owner, property);
     if (this.peek() !== "(") return ref;
     this.consume();
-    const args = this.parseArguments(true);
-    return this.isSuspension(args) ? this.continueValue(args, result => this.invokeReference(ref, result)) : this.invokeReference(ref, args);
+    return this.invokeReference(ref, await this.parseArguments(true));
 }
 invokeReference(ref, args) {
     if (ref.isArrayContext) return ref.obj.map(item => {
