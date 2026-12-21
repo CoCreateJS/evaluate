@@ -142,11 +142,7 @@ const tokenCache = new Map();
 const TOKEN_CACHE_LIMIT = 256;
 const comparisonOperators = new Set([">", "<", ">=", "<=", "===", "!==", "==", "!="]);
 
-export function safeParse(expression, registry = new Map(), validateOnly = false) {
-    return parseMathExpression(expression, registry, undefined, validateOnly);
-}
-
-function parseMathExpression(expression, registry, deferred, validateOnly = false) {
+export function safeParse(expression, registry = new Map(), validateOnly = false, deferred) {
     if (typeof expression !== "string") return expression;
     const currentExpr = expression.trim();
     if (!currentExpr) return null;
@@ -634,7 +630,7 @@ function evaluateConditionalMath(args, element, registry, exclude, params, valid
         i = end - 1;
     }
     const masked = expression + args.slice(start);
-    return validateOnly ? safeParse(masked, registry, true) : parseMathExpression(masked, registry, deferred);
+    return safeParse(masked, registry, validateOnly, deferred);
 }
 
 // Validate nested math before the inside-out matcher can execute its children.
@@ -967,7 +963,7 @@ export function unpackTokens(val, registry, lazy = false) {
             result += val.slice(end, match.index);
             base = match[0].match(/^__OBJ_\d+__/)[0];
             parsed = lazy
-                ? match[0] === base ? registry.get(base) : parseMathExpression(match[0], registry, new Map())
+                ? match[0] === base ? registry.get(base) : safeParse(match[0], registry, false, new Map())
                 : safeParse(match[0], registry);
             if (lazy && parsed != null && (typeof parsed === "object" || typeof parsed === "function")) {
                 let then;
@@ -1028,7 +1024,7 @@ function resolveOperator(element, operator, args, parent, params, objectRegistry
         // Numeric expressions cannot traverse a loadable property.
         return /^[\d\s.+\-*/%()?:<>=!&|]+$/.test(args)
             ? safeParse(args, objectRegistry)
-            : parseMathExpression(args, objectRegistry, new Map());
+            : safeParse(args, objectRegistry, false, new Map());
     let value = processValues(targetElements, operator, args, parent, objectRegistry);
     return value;
 }
