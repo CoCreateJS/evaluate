@@ -770,23 +770,37 @@ function executeReturn(value, context) {
 }
 
 function executeArray(items, context) {
+    const evaluateItem = item => literalArrayItem(item)
+        ? item : executeRecursive({ ...context, executeAST: item });
     if (!context.sequential) {
-        const results = items.map(item => literalArrayItem(item) ? item : executeRecursive({ ...context, executeAST: item }));
-        const pending = results.map(toExecutionPromise);
-        return pending.some(Boolean) ? Promise.all(results.map((value, index) => pending[index] || value)) : results;
+        const results = items.map(item => {
+            const value = evaluateItem(item);
+            return toExecutionPromise(value) || value;
+        });
+        return results.some(value => value instanceof Promise) ? Promise.all(results) : results;
     }
+
     const results = [];
-    function next(index) {
-        for (; index < items.length; index++) {
-            const item = items[index];
-            const value = literalArrayItem(item) ? item : executeRecursive({ ...context, executeAST: item });
+    let index = 0;
+    function advance() {
+        while (index < items.length) {
+            const value = evaluateItem(items[index++]);
             const pending = toExecutionPromise(value);
-            if (pending) return pending.then(resolved => { results.push(resolved); return next(index + 1); });
+            if (pending) return pending;
             results.push(value);
         }
+    }
+
+    async function resume(pending) {
+        do {
+            results.push(await pending);
+            pending = advance();
+        } while (pending);
         return results;
     }
-    return next(0);
+
+    const pending = advance();
+    return pending ? resume(pending) : results;
 }
 
 function resolveInlinePlaceholders(str, context) {
