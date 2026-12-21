@@ -1,5 +1,4 @@
 import {
-    evaluateSync as evaluateSyncBase,
     evaluate as evaluateBase,
     registerOperators,
     setWorkflowServer,
@@ -10,15 +9,9 @@ import { serverGlobals, setServerGlobals } from "./serverGlobals.js";
 registerOperators(serverGlobals);
 
 // Keep registration with the server entry when bundlers follow these exports.
-export function evaluateSync(options) {
-    return evaluateSyncBase(options);
-}
-
 export function evaluate(options) {
     return evaluateBase(options);
 }
-
-export { evaluate as evaluateAsync };
 
 /**
  * Initializes server service operators and internal workflow execution.
