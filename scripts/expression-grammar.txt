@@ -12,7 +12,7 @@ async parseAssignment(active) {
 }
 
 async parseTernary(active) {
-    const left = await this.parseOr(active);
+    const left = await this.parseBinary(active);
     if (this.peek() !== "?") return left;
     this.consume();
     const condition = active && Boolean(unref(left));
@@ -23,33 +23,27 @@ async parseTernary(active) {
     return active ? unref(condition ? yes : no) : undefined;
 }
 
-async parseOr(active) {
-    let left = await this.parseAnd(active);
-    while (this.peek() === "||") {
+async parseBinary(active, minPrecedence = 1) {
+    let left = await this.parsePrimary(active);
+    while (true) {
+        const op = this.peek();
+        const precedence = op === "||" ? 1 : op === "&&" ? 2 :
+            comparisonOperators.has(op) ? 3 : op === "+" || op === "-" ? 4 :
+            op === "*" || op === "/" || op === "%" ? 5 : 0;
+        if (precedence < minPrecedence) break;
         this.consume();
-        const value = active ? unref(left) : undefined;
-        const right = await this.parseAnd(active && !value);
-        left = active ? value || unref(right) : undefined;
-    }
-    return left;
-}
-
-async parseAnd(active) {
-    let left = await this.parseComparison(active);
-    while (this.peek() === "&&") {
-        this.consume();
-        const value = active ? unref(left) : undefined;
-        const right = await this.parseComparison(active && Boolean(value));
-        left = active ? value && unref(right) : undefined;
-    }
-    return left;
-}
-
-async parseComparison(active) {
-    let left = await this.parseAdditive(active);
-    while (comparisonOperators.has(this.peek())) {
-        const op = this.consume();
-        left = this.comparisonValue(active, left, op, await this.parseAdditive(active));
+        const value = active && precedence <= 2 ? unref(left) : undefined;
+        const right = await this.parseBinary(active && (op === "||" ? !value :
+            op === "&&" ? Boolean(value) : true), precedence + 1);
+        if (!active) continue;
+        if (op === "||") left = value || unref(right);
+        else if (op === "&&") left = value && unref(right);
+        else if (precedence === 3) left = this.comparisonValue(active, left, op, right);
+        else if (op === "+") left = unref(left) + unref(right);
+        else if (op === "-") left = unref(left) - unref(right);
+        else if (op === "*") left = unref(left) * unref(right);
+        else if (op === "/") left = unref(left) / unref(right);
+        else left = unref(left) % unref(right);
     }
     return left;
 }
@@ -64,29 +58,6 @@ comparisonValue(active, left, op, right) {
     if (op === "!==") return l !== r;
     if (op === "==") return l == r;
     if (op === "!=") return l != r;
-    return left;
-}
-
-async parseAdditive(active) {
-    let left = await this.parseMultiplicative(active);
-    while (this.peek() === "+" || this.peek() === "-") {
-        const op = this.consume();
-        const right = await this.parseMultiplicative(active);
-        if (active) left = op === "+" ? unref(left) + unref(right) : unref(left) - unref(right);
-    }
-    return left;
-}
-
-async parseMultiplicative(active) {
-    let left = await this.parsePrimary(active);
-    while (this.peek() === "*" || this.peek() === "/" || this.peek() === "%") {
-        const op = this.consume();
-        const right = await this.parsePrimary(active);
-        if (!active) continue;
-        if (op === "*") left = unref(left) * unref(right);
-        if (op === "/") left = unref(left) / unref(right);
-        if (op === "%") left = unref(left) % unref(right);
-    }
     return left;
 }
 
