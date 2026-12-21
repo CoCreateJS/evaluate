@@ -674,72 +674,51 @@ function executeStructuredObject(targetNode, keys, context) {
     return executeEntries(targetNode, keys, context, true);
 }
 
-function executeEntries(target, keys, context, structured = false) {
+async function executeEntries(target, keys, context, structured = false) {
     const { sandbox, registry } = context;
     const result = {};
 
-    function resolveValue(key, finalKey) {
+    for (const key of keys) {
+        let finalKey = key;
         let value = target[key];
-        if (typeof value === "string") {
-            if (value.startsWith("$") && !reservedDataKey(value))
-                value = executeRecursive({ ...context, executeAST: value });
-            else if (value.includes("{{") && value.includes("}}"))
-                value = resolveInlinePlaceholders(value, context);
-        } else if (value !== null && typeof value === "object") {
-            value = executeRecursive({ ...context, executeAST: value });
+        let invoked = false;
+
+        if (structured && key.startsWith("$")) {
+            if (key === "$break" || key === "$continue") throwLoopControl(key);
+            if (key === "$return") return executeReturn(value, context);
+
+            const operator = await resolveReference(key, registry, sandbox, true);
+            if (typeof operator.value === "function" || operator.assignmentScope) {
+                value = requiresStructuralDispatch(key)
+                    ? await executeRecursive({ ...context, executeAST: { [key]: value } })
+                    : await invokeOperator(key, operator, value, context);
+                invoked = true;
+            } else if (!reservedDataKey(key)) {
+                finalKey = await executeRecursive({ ...context, executeAST: key });
+            }
         }
-        return continuationFor(value, value => [finalKey, value]);
-    }
 
-    function resolveKey(key, dynamic = false) {
-        const value = dynamic
-            ? executeRecursive({ ...context, executeAST: key })
-            : key.includes("{{") && key.includes("}}")
-                ? resolveInlinePlaceholders(key, context) : key;
-        return continuationFor(value, finalKey => resolveValue(key,
-            typeof finalKey === "string" || typeof finalKey === "number" ? String(finalKey) : key));
-    }
-
-    function resolveEntry(key) {
-        if (!structured || !key.startsWith("$")) return resolveKey(key);
-        if (key === "$break" || key === "$continue") throwLoopControl(key);
-        if (key === "$return") return executeReturn(target[key], context);
-        return continuationFor(resolveReference(key, registry, sandbox, true), operator => {
-            if (typeof operator.value !== "function" && !operator.assignmentScope)
-                return resolveKey(key, !reservedDataKey(key));
-            const value = requiresStructuralDispatch(key)
-                ? executeRecursive({ ...context, executeAST: { [key]: target[key] } })
-                : invokeOperator(key, operator, target[key], context);
-            return continuationFor(value, value => [key, value]);
-        });
-    }
-
-    function assign([key, value]) {
-        result[key] = value;
-        registry.set(key, value);
-        if (sandbox && typeof sandbox === "object") sandbox[key] = value;
-    }
-
-    let index = 0;
-    function advance() {
-        while (index < keys.length) {
-            const entry = resolveEntry(keys[index++]);
-            const pending = toExecutionPromise(entry);
-            if (pending) return pending;
-            assign(entry);
+        if (!invoked) {
+            if (finalKey === key && (!structured || !key.startsWith("$") || reservedDataKey(key)) &&
+                key.includes("{{") && key.includes("}}")) {
+                finalKey = await resolveInlinePlaceholders(key, context);
+            }
+            if (typeof value === "string") {
+                if (value.startsWith("$") && !reservedDataKey(value))
+                    value = await executeRecursive({ ...context, executeAST: value });
+                else if (value.includes("{{") && value.includes("}}"))
+                    value = await resolveInlinePlaceholders(value, context);
+            } else if (value !== null && typeof value === "object") {
+                value = await executeRecursive({ ...context, executeAST: value });
+            }
         }
-    }
 
-    async function resume(pending) {
-        do {
-            assign(await pending);
-            pending = advance();
-        } while (pending);
-        return result;
+        finalKey = typeof finalKey === "string" || typeof finalKey === "number" ? String(finalKey) : key;
+        result[finalKey] = value;
+        registry.set(finalKey, value);
+        if (sandbox && typeof sandbox === "object") sandbox[finalKey] = value;
     }
-
-    const pending = advance();
-    return pending ? resume(pending) : result;
+    return result;
 }
 
 function toExecutionPromise(value) {
@@ -769,38 +748,14 @@ function executeReturn(value, context) {
     return continuationFor(result, raiseReturn);
 }
 
-function executeArray(items, context) {
+async function executeArray(items, context) {
     const evaluateItem = item => literalArrayItem(item)
         ? item : executeRecursive({ ...context, executeAST: item });
-    if (!context.sequential) {
-        const results = items.map(item => {
-            const value = evaluateItem(item);
-            return toExecutionPromise(value) || value;
-        });
-        return results.some(value => value instanceof Promise) ? Promise.all(results) : results;
-    }
+    if (!context.sequential) return Promise.all(items.map(evaluateItem));
 
     const results = [];
-    let index = 0;
-    function advance() {
-        while (index < items.length) {
-            const value = evaluateItem(items[index++]);
-            const pending = toExecutionPromise(value);
-            if (pending) return pending;
-            results.push(value);
-        }
-    }
-
-    async function resume(pending) {
-        do {
-            results.push(await pending);
-            pending = advance();
-        } while (pending);
-        return results;
-    }
-
-    const pending = advance();
-    return pending ? resume(pending) : results;
+    for (const item of items) results.push(await evaluateItem(item));
+    return results;
 }
 
 function resolveInlinePlaceholders(str, context) {
