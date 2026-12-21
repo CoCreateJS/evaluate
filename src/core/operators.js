@@ -598,19 +598,15 @@ function evaluateConditionalMath(args, element, registry, exclude, params, valid
         const source = args.slice(i, end);
         let token = `__LAZY_${deferred.size}__`;
         while (args.includes(token) || deferred.has(token)) token += "_";
-        deferred.set(token, () => {
+        deferred.set(token, async () => {
             const root = source.match(/^\$[\w-]*/)?.[0];
             if (exclude.includes(root)) return undefined;
             const method = source.match(/^\$([\w]+)(\.[\w.]+\(.*\))$/s);
             const input = method && registry.has(method[1]) ? `$( ${method[1]}${method[2]} )` : source;
             const localParams = [];
-            const result = scanOperators(element, input, exclude, null, localParams, registry);
-            if (result?.params && Array.isArray(result.params) && result.objectRegistry === registry)
-                return resumeOperators(element, result, exclude, null, registry, root === "$param" ? params : undefined);
+            const result = await processOperators(element, input, exclude, null, localParams, registry);
             if (root === "$param") params.push(...localParams);
-            return typeof result === "string" && result.includes("__OBJ_")
-                ? unpackTokens(result, registry)
-                : result;
+            return result;
         });
         expression += args.slice(start, i) + token;
         start = end;
@@ -972,8 +968,7 @@ export function unpackTokens(val, registry) {
     return pending ? resume(pending) : result + val.slice(end);
 }
 
-function resolveOperator(element, operator, args, parent, params, objectRegistry, exclude) {
-    if (params.some((p) => p instanceof Promise)) return "";
+async function resolveOperator(element, operator, args, parent, params, objectRegistry, exclude) {
     // Query operators receive selector syntax (for example "$closest form input").
     // Let queryElements interpret its traversal tokens instead of treating
     // them as nested AST operators.
@@ -984,7 +979,7 @@ function resolveOperator(element, operator, args, parent, params, objectRegistry
         typeof args === "string" &&
         args.includes("$")
     ) {
-        args = scanOperators(element, args, exclude, operator, params, objectRegistry);
+        args = await processOperators(element, args, exclude, operator, params, objectRegistry);
     }
 
     // Environment roots and `$()` do not require a DOM receiver.
@@ -1005,7 +1000,7 @@ function resolveOperator(element, operator, args, parent, params, objectRegistry
         }
     }
 
-    if (operator === "$" && typeof args === "string" && !params.some(p => p instanceof Promise))
+    if (operator === "$" && typeof args === "string")
         // Numeric expressions cannot traverse a loadable property.
         return /^[\d\s.+\-*/%()?:<>=!&|]+$/.test(args)
             ? safeParse(args, objectRegistry)
@@ -1034,23 +1029,14 @@ function plainReferencePlan(value, registry) {
     return matches;
 }
 
-export function processOperators(element, value, exclude = [], parent, params = [], objectRegistry = new Map()) {
-    const result = scanOperators(element, value, exclude, parent, params, objectRegistry);
-    if (parent) return result;
-    if (result?.params === params) {
-        return resumeOperators(element, result, exclude, parent, objectRegistry);
-    }
-    return unpackTokens(result, objectRegistry);
-}
-
-function scanOperators(element, value, exclude, parent, params, objectRegistry) {
+export async function processOperators(element, value, exclude = [], parent, params = [], objectRegistry = new Map()) {
     if (typeof value !== "string" || (!value.includes("$") && !value.includes("ObjectId()") && !value.includes("`"))) return value;
     // Only nested expressions need this extra preflight; direct math validates itself.
     if (/\$\s*\(/.test(value) && /\$[\s\S]*\$|\$[\s\S]*`|ObjectId\(/.test(value)) {
         const invalid = invalidNestedMath(value, objectRegistry);
         if (invalid) return "";
     }
-    let processedValue = value, hasPromise = false, unresolvedTokens;
+    let processedValue = value, unresolvedTokens;
     const firstDollar = value.indexOf("$");
     let plan = firstDollar !== -1 && value.indexOf("$", firstDollar + 1) !== -1
         ? plainReferencePlan(value, objectRegistry) : undefined;
@@ -1078,13 +1064,9 @@ function scanOperators(element, value, exclude, parent, params, objectRegistry) 
         if (lazyMath) {
             resolvedValue = evaluateConditionalMath(args, element, objectRegistry, exclude, params, false);
         } else if (scoped) {
-            const reference = resolveReference(textToReplace, objectRegistry);
-            if (reference instanceof Promise) {
-                resolvedValue = reference.then(result => result.value);
-            } else {
-                foundReference = reference.found;
-                resolvedValue = reference.value;
-            }
+            const reference = await resolveReference(textToReplace, objectRegistry);
+            foundReference = reference.found;
+            resolvedValue = reference.value;
         } else if (stringLiteral && layers > 1) {
             const delimiter = "`".repeat(layers - 1);
             resolvedValue = delimiter + args + delimiter;
@@ -1098,6 +1080,7 @@ function scanOperators(element, value, exclude, parent, params, objectRegistry) 
         } else {
             resolvedValue = resolveOperator(element, operator, args, parent, params, objectRegistry, exclude);
         }
+        resolvedValue = await resolvedValue;
         if (resolvedValue === undefined && !foundReference && !globalOperatorNames.has(operator)) {
             if (operator === "$undefined" && processedValue.trim() === operator)
                 return undefined;
@@ -1112,14 +1095,6 @@ function scanOperators(element, value, exclude, parent, params, objectRegistry) 
         if (resolvedValue === null && operator === "$null" && processedValue.trim() === operator) {
             return null;
         }
-        if (resolvedValue instanceof Promise) {
-            const paramIndex = params.length;
-            params.push(resolvedValue);
-            processedValue = replaceMatch(`$$PARAM_${paramIndex}$$`);
-            hasPromise = true;
-            break;
-        }
-        if (params.some((p) => p instanceof Promise)) { hasPromise = true; break; }
 
         if (foundReference && processedValue === textToReplace) return resolvedValue;
         let replacement = "";
@@ -1143,24 +1118,7 @@ function scanOperators(element, value, exclude, parent, params, objectRegistry) 
         }
     }
 
-    if (hasPromise) return { value: processedValue, params, objectRegistry };
-    return processedValue;
-}
-
-async function resumeOperators(element, result, exclude, parent, objectRegistry, collected) {
-    while (result && typeof result === "object" && result.params) {
-        const resolvedParams = await Promise.all(result.params);
-        objectRegistry = result.objectRegistry || objectRegistry;
-        const resumedValue = result.value.replace(/\$\$PARAM_(\d+)\$\$/g, (_, index) => {
-            const token = `__OBJ_${objectRegistry.size}__`;
-            objectRegistry.set(token, resolvedParams[Number(index)]);
-            return token;
-        });
-        const nextParams = [];
-        result = scanOperators(element, resumedValue, exclude, parent, nextParams, objectRegistry);
-        if (collected && !(result && typeof result === "object" && result.params)) collected.push(...nextParams);
-    }
-    return parent ? result : unpackTokens(result, objectRegistry);
+    return parent ? processedValue : unpackTokens(processedValue, objectRegistry);
 }
 
 // Shared AST reference lookup. Operation keys may resolve registered operators
