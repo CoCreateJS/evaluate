@@ -80,7 +80,7 @@ export const browserGlobals = {
         }
 	},
 	attributes: function (value) {
-		return this.element.getAttribute(value);
+		return getElement(this).getAttribute(value);
 	},
 	getAttribute: function (name) {
 		return getElement(this)?.getAttribute(name) ?? null;
@@ -95,8 +95,9 @@ export const browserGlobals = {
 		return value;
 	},
 	setValue: function (...args) {
-		return this.element && typeof this.element.setValue === "function"
-			? this.element.setValue(...args) || ""
+		const element = getElement(this);
+		return element && typeof element.setValue === "function"
+			? element.setValue(...args) || ""
 			: "";
 	}
 };
