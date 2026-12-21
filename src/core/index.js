@@ -4,7 +4,6 @@ import {
     getValue,
     resolveReference,
     invokeStructured,
-    setEvaluator,
     customOperators,
     globalOperatorNames,
     baseSandboxScope,
@@ -672,7 +671,5 @@ async function resolveInlinePlaceholders(str, context) {
 export function evaluateAST({ node, executeAST, payload, sandbox = {}, scope } = {}) {
     return evaluate({ node, executeAST, payload, sandbox, scope });
 }
-
-setEvaluator(evaluate);
 
 export default evaluate;
