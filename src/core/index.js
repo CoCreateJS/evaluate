@@ -453,23 +453,13 @@ function parseConditionalValue(value, evaluate) {
     return value;
 }
 
-function resolveConditionalValue(value, context) {
+async function resolveConditionalValue(value, context) {
     if (typeof value === "string" && value.startsWith("$")) {
-        const resolved = resolveReference(value, context.registry, context.sandbox, false);
-        const read = scoped => {
-            if (scoped.found || /^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(value)) {
-                return toExecutionPromise(scoped.value) || scoped.value;
-            }
-            return resolveConditionalResult(executeRecursive({ executeAST: value, ...context }));
-        };
-        return resolved instanceof Promise ? resolved.then(read) : read(resolved);
+        const scoped = await resolveReference(value, context.registry, context.sandbox, false);
+        if (scoped.found || /^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(value))
+            return scoped.value;
     }
-
-    return resolveConditionalResult(executeRecursive({ executeAST: value, ...context }));
-}
-
-function resolveConditionalResult(value) {
-    return toExecutionPromise(value) || value;
+    return executeRecursive({ executeAST: value, ...context });
 }
 
 function isConditionalKey(key) {
@@ -568,7 +558,7 @@ function requiresStructuralDispatch(key) {
         key === "$function" || key === "$async" || key === "$for";
 }
 
-function invokeOperator(key, resolvedOperator, param, context) {
+async function invokeOperator(key, resolvedOperator, param, context) {
     const invoke = value => invokeStructured(key, resolvedOperator, value, {
         node: context.node,
         registry: context.registry
@@ -576,17 +566,17 @@ function invokeOperator(key, resolvedOperator, param, context) {
     if (literalArgument(param)) return invoke(param);
 
     const { nestedSandbox, nestedRegistry } = createNestedScope(context.sandbox, context.registry);
-    const evaluatedParam = executeRecursive({
+    const evaluatedParam = await executeRecursive({
         executeAST: param,
         sandbox: nestedSandbox,
         node: context.node,
         registry: nestedRegistry,
         sequential: context.sequential
     });
-    return continuationFor(evaluatedParam, invoke);
+    return invoke(evaluatedParam);
 }
 
-function executeRecursive({ executeAST, sandbox, node, registry, sequential = false } = {}) {
+async function executeRecursive({ executeAST, sandbox, node, registry, sequential = false } = {}) {
     const targetNode = executeAST !== undefined ? executeAST : node;
     if (targetNode === null || targetNode === undefined || literalArrayItem(targetNode)) return targetNode;
     if (!registry) {
@@ -624,8 +614,7 @@ function executeRecursive({ executeAST, sandbox, node, registry, sequential = fa
     if (structuralKey === "$function" || structuralKey === "$async") {
         const { callback, bind } = createASTFunction(targetNode, context);
         if (bind === undefined) return callback;
-        const thisArg = executeRecursive({ executeAST: bind, ...context });
-        return continuationFor(thisArg, value => callback.bind(value));
+        return callback.bind(await executeRecursive({ executeAST: bind, ...context }));
     }
     if (structuralKey === "$for") {
         return executeLoop(targetNode, keys, context);
@@ -656,7 +645,7 @@ function requiresComplexExecution(keys) {
     return isLoop ? "loop" : isComplex;
 }
 
-function executeStructuredObject(targetNode, keys, context) {
+async function executeStructuredObject(targetNode, keys, context) {
     const { sandbox, node, registry, sequential } = context;
     const structuralKey = keys.length === 1 ? keys[0] : undefined;
     if (structuralKey?.startsWith("$") && structuralKey.includes(".$")) {
@@ -664,11 +653,9 @@ function executeStructuredObject(targetNode, keys, context) {
     }
 
     if (structuralKey?.startsWith("$")) {
-        const resolved = resolveReference(structuralKey, registry, sandbox, true);
-        return continuationFor(resolved, operator =>
-            operator.found || operator.assignmentScope
-                ? invokeOperator(structuralKey, operator, targetNode[structuralKey], context)
-                : executeEntries(targetNode, keys, context, true));
+        const operator = await resolveReference(structuralKey, registry, sandbox, true);
+        if (operator.found || operator.assignmentScope)
+            return invokeOperator(structuralKey, operator, targetNode[structuralKey], context);
     }
 
     return executeEntries(targetNode, keys, context, true);
@@ -721,31 +708,12 @@ async function executeEntries(target, keys, context, structured = false) {
     return result;
 }
 
-function toExecutionPromise(value) {
-    if (value instanceof Promise) return value;
-    if (value === null || (typeof value !== "object" && typeof value !== "function")) return undefined;
-    let then;
-    try { then = value.then; } catch (error) { return Promise.reject(error); }
-    if (typeof then !== "function") return undefined;
-    return new Promise((resolve, reject) => Reflect.apply(then, value, [resolve, reject]));
-}
-
-function continuationFor(value, next) {
-    const pending = toExecutionPromise(value);
-    return pending ? pending.then(next) : next(value);
-}
-
 function throwLoopControl(key) {
     if (key === "$break" || key === "$continue") throw new ASTControl(key);
 }
 
-function raiseReturn(value) {
-    throw new ASTControl("$return", value);
-}
-
-function executeReturn(value, context) {
-    const result = executeRecursive({ executeAST: value, ...context });
-    return continuationFor(result, raiseReturn);
+async function executeReturn(value, context) {
+    throw new ASTControl("$return", await executeRecursive({ executeAST: value, ...context }));
 }
 
 async function executeArray(items, context) {
