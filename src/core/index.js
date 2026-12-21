@@ -1,6 +1,5 @@
 import { registerOperators as registerDefinitions } from "./globalOperators.js";
-import { getValueFromObject, queryData } from "@cocreate/utils";
-import { queryElements } from "@cocreate/utils/queryElements";
+import { queryData } from "@cocreate/utils";
 import {
     getValue,
     resolveReference,
@@ -24,12 +23,8 @@ export function setWorkflowServer(server) {
     workflowServer = server;
 }
 
-function resolveExecute(payload) {
-    return payload?.execute;
-}
-
 export function resolveExecution(payload) {
-    return resolveExecute(payload);
+    return payload?.execute;
 }
 
 function resolvePayloadData(payload, execute) {
@@ -42,7 +37,7 @@ function normalizeEvaluationOptions(options = {}) {
     const originalSandbox = options.sandbox;
     const localScope = options.scope;
     const payload = options.payload;
-    const execute = resolveExecute(payload);
+    const execute = resolveExecution(payload);
     const data = resolvePayloadData(payload, execute);
 
     const scope = originalSandbox instanceof Map
@@ -79,7 +74,7 @@ function normalizeEvaluationOptions(options = {}) {
 
 function isWorkflowDefinition(options) {
     const definition = options?.executeAST;
-    const execute = resolveExecute(options?.payload);
+    const execute = resolveExecution(options?.payload);
     return Boolean(
         definition && typeof definition === "object" &&
         typeof definition.name === "string" &&
@@ -695,8 +690,8 @@ async function resolveInlinePlaceholders(str, context) {
     return result;
 }
 
-export async function evaluateAST({ node, executeAST, payload, sandbox = {}, scope } = {}) {
-    return await evaluate({ node, executeAST, payload, sandbox, scope });
+export function evaluateAST({ node, executeAST, payload, sandbox = {}, scope } = {}) {
+    return evaluate({ node, executeAST, payload, sandbox, scope });
 }
 
 setEvaluator(evaluate);
