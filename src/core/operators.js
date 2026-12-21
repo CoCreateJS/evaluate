@@ -868,7 +868,7 @@ function plainReferencePlan(value, registry) {
 }
 
 export async function processOperators(element, value, exclude = [], parent, params = [], objectRegistry = new Map()) {
-    if (typeof value !== "string" || (!value.includes("$") && !value.includes("ObjectId()") && !value.includes("`"))) return value;
+    if (typeof value !== "string" || (!value.includes("$") && !value.includes("ObjectId()") && !value.includes("`") && !value.includes("__OBJ_"))) return value;
     // Only nested expressions need this extra preflight; direct math validates itself.
     if (/\$\s*\(/.test(value) && /\$[\s\S]*\$|\$[\s\S]*`|ObjectId\(/.test(value)) {
         const invalid = await invalidNestedMath(value, objectRegistry);
