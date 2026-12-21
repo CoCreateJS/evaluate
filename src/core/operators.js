@@ -835,23 +835,16 @@ async function resolveOperator(element, operator, args, parent, params, objectRe
             let registeredVal = objectRegistry.get(args);
             targetElements = isList(registeredVal) ? Array.from(registeredVal) : [registeredVal];
         } else if (!customOperators.has(operator) && (operator === "$query")) {
-            let qResults = queryElements({ element, selector: args });
-            if (!qResults) {
-                targetElements = [];
-            } else {
-                targetElements = isList(qResults) ? Array.from(qResults) : [qResults];
-            }
+            const qResults = queryElements({ element, selector: args });
+            if (!qResults) return undefined;
+            targetElements = isList(qResults) ? Array.from(qResults) : [qResults];
             if (!targetElements.length) return undefined;
         }
     }
 
     if (operator === "$" && typeof args === "string")
-        // Numeric expressions cannot traverse a loadable property.
-        return /^[\d\s.+\-*/%()?:<>=!&|]+$/.test(args)
-            ? safeParse(args, objectRegistry)
-            : safeParse(args, objectRegistry, false, new Map());
-    let value = processValues(targetElements, operator, args, parent, objectRegistry);
-    return value;
+        return safeParse(args, objectRegistry);
+    return processValues(targetElements, operator, args, parent, objectRegistry);
 }
 
 // A conservative lexical plan for independent references in plain text.
@@ -896,11 +889,14 @@ export async function processOperators(element, value, exclude = [], parent, par
         const textToReplace = fullMatch || rawContent;
         const replaceMatch = replacement =>
             processedValue.slice(0, start) + replacement + processedValue.slice(start + textToReplace.length);
-        if (exclude.includes(operator)) {
+        const preserveMatch = () => {
             unresolvedTokens ??= new Map();
             const token = `__UNRESOLVED_${unresolvedTokens.size}__`;
             unresolvedTokens.set(token, textToReplace);
             processedValue = replaceMatch(token);
+        };
+        if (exclude.includes(operator)) {
+            preserveMatch();
             continue;
         }
 
@@ -928,10 +924,7 @@ export async function processOperators(element, value, exclude = [], parent, par
         if (resolvedValue === undefined && !foundReference && !globalOperatorNames.has(operator)) {
             if (operator === "$undefined" && processedValue.trim() === operator)
                 return undefined;
-            unresolvedTokens ??= new Map();
-            const token = `__UNRESOLVED_${unresolvedTokens.size}__`;
-            unresolvedTokens.set(token, textToReplace);
-            processedValue = replaceMatch(token);
+            preserveMatch();
             continue;
         }
         if (resolvedValue === undefined && globalOperatorNames.has(operator) &&
@@ -953,13 +946,9 @@ export async function processOperators(element, value, exclude = [], parent, par
         processedValue = replaceMatch(replacement);
     }
 
-    if (typeof processedValue === "string") {
-        if (unresolvedTokens) {
-            const keys = Array.from(unresolvedTokens.keys()).reverse();
-            for (const token of keys) {
-                processedValue = processedValue.replaceAll(token, unresolvedTokens.get(token));
-            }
-        }
+    if (typeof processedValue === "string" && unresolvedTokens) {
+        for (const [token, original] of Array.from(unresolvedTokens).reverse())
+            processedValue = processedValue.replaceAll(token, original);
     }
 
     return parent ? processedValue : unpackTokens(processedValue, objectRegistry);
