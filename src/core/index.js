@@ -384,26 +384,22 @@ function createASTFunction(expression, { sandbox, node, registry }) {
     }
 
     const { params, body, bind } = getFunctionDefinition(functionExpression.$function);
-    function execute(...args) {
+    async function callback(...args) {
         const { functionSandbox, functionRegistry } = createFunctionScope({
             sandbox, registry, params, args, thisArg: this
         });
         try {
-            const result = executeRecursive({
+            return await executeRecursive({
                 executeAST: body,
                 sandbox: functionSandbox,
                 node,
                 registry: functionRegistry,
                 sequential: true
             });
-            return result instanceof Promise ? result.catch(finishControl) : result;
         } catch (control) {
             return finishControl(control);
         }
     }
-    const callback = isAsync
-        ? async function (...args) { return execute.apply(this, args); }
-        : execute;
 
     return { callback, bind };
 }
@@ -564,7 +560,7 @@ async function executeRecursive({ executeAST, sandbox, node, registry, sequentia
     }
     if (structuralKey === "$null") return resolveNullish(targetNode.$null, context);
     if (structuralKey === "$await") {
-        return Promise.resolve(executeRecursive({ executeAST: targetNode.$await, ...context }));
+        return await executeRecursive({ ...context, executeAST: targetNode.$await });
     }
     if (structuralKey === "$function" || structuralKey === "$async") {
         const { callback, bind } = createASTFunction(targetNode, context);
@@ -704,7 +700,5 @@ export async function evaluateAST({ node, executeAST, payload, sandbox = {}, sco
 }
 
 setEvaluator(evaluate);
-
-// Transitional alias until the public entry points are consolidated.
 
 export default evaluate;
