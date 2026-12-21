@@ -617,7 +617,7 @@ function evaluateConditionalMath(args, element, registry, exclude, params, valid
             const method = source.match(/^\$([\w]+)(\.[\w.]+\(.*\))$/s);
             const input = method && registry.has(method[1]) ? `$( ${method[1]}${method[2]} )` : source;
             const localParams = [];
-            const result = processOperators(element, input, exclude, null, localParams, registry, lazy);
+            const result = scanOperators(element, input, exclude, null, localParams, registry, lazy);
             if (result?.params && Array.isArray(result.params) && result.objectRegistry === registry)
                 return resumeOperators(element, result, exclude, null, registry, root === "$param" ? params : undefined, lazy);
             if (root === "$param") params.push(...localParams);
@@ -999,7 +999,7 @@ function resolveOperator(element, operator, args, parent, params, objectRegistry
         typeof args === "string" &&
         args.includes("$")
     ) {
-        args = processOperators(element, args, exclude, operator, params, objectRegistry, lazy);
+        args = scanOperators(element, args, exclude, operator, params, objectRegistry, lazy);
     }
 
     // Environment roots and `$()` do not require a DOM receiver.
@@ -1050,6 +1050,19 @@ function plainReferencePlan(value, registry) {
 }
 
 export function processOperators(element, value, exclude = [], parent, params = [], objectRegistry = new Map(), lazy = false) {
+    const result = scanOperators(element, value, exclude, parent, params, objectRegistry, lazy);
+    if (!lazy) return result;
+    if (result?.params !== params) return parent ? result : unpackTokens(result, objectRegistry, lazy);
+    const pending = params.filter(p => p instanceof Promise);
+    return resumeOperators(element, result, exclude, parent, objectRegistry, undefined, lazy).finally(() => {
+        for (const promise of pending) {
+            const index = params.indexOf(promise);
+            if (index !== -1) params.splice(index, 1);
+        }
+    });
+}
+
+function scanOperators(element, value, exclude, parent, params, objectRegistry, lazy) {
     if (typeof value !== "string" || (!value.includes("$") && !value.includes("ObjectId()") && !value.includes("`"))) return value;
     // Only nested expressions need this extra preflight; direct math validates itself.
     if (/\$\s*\(/.test(value) && /\$[\s\S]*\$|\$[\s\S]*`|ObjectId\(/.test(value)) {
@@ -1155,10 +1168,7 @@ export function processOperators(element, value, exclude = [], parent, params = 
 }
 
 export async function processOperatorsAsync(element, value, exclude = [], parent, params = [], objectRegistry = new Map()) {
-    let result = processOperators(element, value, exclude, parent, params, objectRegistry, true);
-    const pending = result?.params === params ? params.filter(p => p instanceof Promise) : [];
-    try { return await resumeOperators(element, result, exclude, parent, objectRegistry, undefined, true); }
-    finally { for (const promise of pending) { const index = params.indexOf(promise); if (index !== -1) params.splice(index, 1); } }
+    return processOperators(element, value, exclude, parent, params, objectRegistry, true);
 }
 
 async function resumeOperators(element, result, exclude, parent, objectRegistry, collected, lazy = false) {
@@ -1171,7 +1181,7 @@ async function resumeOperators(element, result, exclude, parent, objectRegistry,
             return token;
         });
         const nextParams = [];
-        result = processOperators(element, resumedValue, exclude, parent, nextParams, objectRegistry, lazy);
+        result = scanOperators(element, resumedValue, exclude, parent, nextParams, objectRegistry, lazy);
         if (collected && !(result && typeof result === "object" && result.params)) collected.push(...nextParams);
     }
     return parent ? result : unpackTokens(result, objectRegistry, lazy);
@@ -1219,7 +1229,7 @@ export function getValue(expression, { node, registry = new Map(), sandbox, asyn
             }
         }
     }
-    const result = processOperators(node || null, expression, [], null, [], registry, async);
+    const result = scanOperators(node || null, expression, [], null, [], registry, async);
     if (async && result && typeof result === "object" && result.params)
         return resumeOperators(node || null, result, [], null, registry, undefined, true);
     return unpackTokens(result, registry, async);
