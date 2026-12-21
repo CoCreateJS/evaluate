@@ -926,46 +926,22 @@ function processValues(elements, operator, args, parent, objectRegistry) {
     return results;
 }
 
-export function unpackTokens(val, registry) {
+export async function unpackTokens(val, registry) {
     if (typeof val !== "string" || !val.includes("__OBJ_")) return val;
     if (/^__OBJ_\d+__$/.test(val) && registry.has(val)) return registry.get(val);
 
-    const matches = val.matchAll(/__OBJ_\d+__(?:\.[a-zA-Z0-9_]+)*(?:\([^)]*\))?/g);
     let result = "", end = 0;
-    function append(match, base, parsed) {
+    for (const match of val.matchAll(/__OBJ_\d+__(?:\.[a-zA-Z0-9_]+)*(?:\([^)]*\))?/g)) {
+        result += val.slice(end, match.index);
+        const base = match[0].match(/^__OBJ_\d+__/)[0];
+        const parsed = await (match[0] === base
+            ? registry.get(base) : safeParse(match[0], registry, false, new Map()));
         const value = parsed ?? registry.get(base);
         result += value === undefined
             ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
         end = match.index + match[0].length;
     }
-    let match, base, parsed;
-    function advance() {
-        let item;
-        while (!(item = matches.next()).done) {
-            match = item.value;
-            result += val.slice(end, match.index);
-            base = match[0].match(/^__OBJ_\d+__/)[0];
-            parsed = match[0] === base ? registry.get(base) : safeParse(match[0], registry, false, new Map());
-            if (parsed != null && (typeof parsed === "object" || typeof parsed === "function")) {
-                let then;
-                try { then = parsed.then; } catch (error) { return Promise.reject(error); }
-                if (then === Promise.prototype.then && parsed instanceof Promise &&
-                    Object.getPrototypeOf(parsed) === Promise.prototype) return parsed;
-                if (typeof then === "function")
-                    return new Promise((resolve, reject) => Reflect.apply(then, parsed, [resolve, reject]));
-            }
-            append(match, base, parsed);
-        }
-    }
-    async function resume(pending) {
-        do {
-            append(match, base, await pending);
-            pending = advance();
-        } while (pending);
-        return result + val.slice(end);
-    }
-    const pending = advance();
-    return pending ? resume(pending) : result + val.slice(end);
+    return result + val.slice(end);
 }
 
 async function resolveOperator(element, operator, args, parent, params, objectRegistry, exclude) {
