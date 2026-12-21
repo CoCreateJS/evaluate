@@ -57,26 +57,25 @@ function isList(value) {
         (typeof HTMLCollection !== "undefined" && value instanceof HTMLCollection);
 }
 
-function readPath(value, path, project = false, index = 0, owner) {
-    for (; index < path.length; index++) {
+async function readPath(value, path, project = false) {
+    let owner;
+    for (const property of path) {
         if (value == null) return { found: false, value: undefined };
-        const property = path[index];
         owner = value;
         if (project && isList(value) && !(property in value)) {
             value = Array.from(value, item => item ? item[property] : undefined);
-        } else {
-            if (!(property in Object(value))) {
-                if (typeof value.load === "function") {
-                    return Promise.resolve(value.load()).then(component => {
-                        if (component == null || !(property in Object(component)))
-                            return { found: false, value: undefined };
-                        return readPath(component[property], path, project, index + 1, component);
-                    });
-                }
-                if (!project) return { found: false, value: undefined };
-            }
-            value = value[property];
+            continue;
         }
+        if (!(property in Object(owner))) {
+            if (typeof owner.load === "function") {
+                owner = await owner.load();
+                if (owner == null || !(property in Object(owner)))
+                    return { found: false, value: undefined };
+            } else if (!project) {
+                return { found: false, value: undefined };
+            }
+        }
+        value = owner[property];
     }
     return { found: true, value, owner };
 }
@@ -968,7 +967,7 @@ export async function processOperators(element, value, exclude = [], parent, par
 
 // Shared AST reference lookup. Operation keys may resolve registered operators
 // and missing assignment destinations; plain references do not.
-export function resolveReference(expression, registry, sandbox, operation = false) {
+export async function resolveReference(expression, registry, sandbox, operation = false) {
     if (typeof expression !== "string" || (operation ? !expression.startsWith("$") : !/^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(expression))) {
         return { found: false, value: undefined };
     }
@@ -985,9 +984,7 @@ export function resolveReference(expression, registry, sandbox, operation = fals
     else return { found: false, value: undefined };
     const assignmentScope = operation && path.length && value !== null &&
         (typeof value === "object" || typeof value === "function") ? { [root]: value } : undefined;
-    const resolved = readPath(value, path);
-    if (resolved instanceof Promise) return resolved.then(reference => ({ ...reference, assignmentScope }));
-    return { ...resolved, assignmentScope };
+    return { ...await readPath(value, path), assignmentScope };
 }
 
 export async function getValue(expression, { node, registry = new Map(), sandbox } = {}) {
