@@ -637,7 +637,7 @@ function executeRecursive({ executeAST, sandbox, node, registry, sequential = fa
     if (executionKind) {
         return executeStructuredObject(targetNode, keys, context);
     }
-    return executeOrdinaryObject(targetNode, keys, context);
+    return executeEntries(targetNode, keys, context);
 }
 
 function requiresComplexExecution(keys) {
@@ -668,79 +668,78 @@ function executeStructuredObject(targetNode, keys, context) {
         return continuationFor(resolved, operator =>
             operator.found || operator.assignmentScope
                 ? invokeOperator(structuralKey, operator, targetNode[structuralKey], context)
-                : executeStructuredEntries(targetNode, keys, context));
+                : executeEntries(targetNode, keys, context, true));
     }
 
-    return executeStructuredEntries(targetNode, keys, context);
+    return executeEntries(targetNode, keys, context, true);
 }
 
-function executeStructuredEntries(targetNode, keys, context) {
-    const { sandbox, node, registry, sequential } = context;
-    const resolvedObject = {};
+function executeEntries(target, keys, context, structured = false) {
+    const { sandbox, registry } = context;
+    const result = {};
 
-    function assign(index, key, finalKey, value) {
-        resolvedObject[finalKey] = value;
-        registry.set(finalKey, value);
-        if (sandbox && typeof sandbox === "object") sandbox[finalKey] = value;
-        return next(index + 1);
-    }
-
-    function resolveValue(index, key, finalKey) {
-        let value = targetNode[key];
+    function resolveValue(key, finalKey) {
+        let value = target[key];
         if (typeof value === "string") {
-            if (value.startsWith("$") && !reservedDataKey(value)) {
-                value = executeRecursive({ executeAST: value, ...context });
-            } else if (value.includes("{{") && value.includes("}}")) {
+            if (value.startsWith("$") && !reservedDataKey(value))
+                value = executeRecursive({ ...context, executeAST: value });
+            else if (value.includes("{{") && value.includes("}}"))
                 value = resolveInlinePlaceholders(value, context);
-            }
-        } else if (Array.isArray(value) || (typeof value === "object" && value !== null)) {
-            value = executeRecursive({ executeAST: value, ...context });
+        } else if (value !== null && typeof value === "object") {
+            value = executeRecursive({ ...context, executeAST: value });
         }
-        return continuationFor(value, result => assign(index, key, finalKey, result));
+        return continuationFor(value, value => [finalKey, value]);
     }
 
-    function resolveKey(index, key) {
+    function resolveKey(key, dynamic = false) {
+        const value = dynamic
+            ? executeRecursive({ ...context, executeAST: key })
+            : key.includes("{{") && key.includes("}}")
+                ? resolveInlinePlaceholders(key, context) : key;
+        return continuationFor(value, finalKey => resolveValue(key,
+            typeof finalKey === "string" || typeof finalKey === "number" ? String(finalKey) : key));
+    }
+
+    function resolveEntry(key) {
+        if (!structured || !key.startsWith("$")) return resolveKey(key);
         if (key === "$break" || key === "$continue") throwLoopControl(key);
-        if (key === "$return") return executeReturn(targetNode[key], context);
+        if (key === "$return") return executeReturn(target[key], context);
+        return continuationFor(resolveReference(key, registry, sandbox, true), operator => {
+            if (typeof operator.value !== "function" && !operator.assignmentScope)
+                return resolveKey(key, !reservedDataKey(key));
+            const value = requiresStructuralDispatch(key)
+                ? executeRecursive({ ...context, executeAST: { [key]: target[key] } })
+                : invokeOperator(key, operator, target[key], context);
+            return continuationFor(value, value => [key, value]);
+        });
+    }
 
-        if (key.startsWith("$")) {
-            const resolved = resolveReference(key, registry, sandbox, true);
-            return continuationFor(resolved, operator => {
-                if (typeof operator.value === "function" || operator.assignmentScope) {
-                    if (requiresStructuralDispatch(key)) {
-                        const result = executeRecursive({ executeAST: { [key]: targetNode[key] }, ...context });
-                        return continuationFor(result, value => assign(index, key, key, value));
-                    }
-                    const result = invokeOperator(key, operator, targetNode[key], context);
-                    return continuationFor(result, value => assign(index, key, key, value));
-                }
-                return resolveDynamicKey(index, key);
-            });
+    function assign([key, value]) {
+        result[key] = value;
+        registry.set(key, value);
+        if (sandbox && typeof sandbox === "object") sandbox[key] = value;
+    }
+
+    let index = 0;
+    function advance() {
+        while (index < keys.length) {
+            const entry = resolveEntry(keys[index++]);
+            const pending = toExecutionPromise(entry);
+            if (pending) return pending;
+            assign(entry);
         }
-
-        return resolveOrdinaryKey(index, key);
     }
 
-    function resolveOrdinaryKey(index, key) {
-        if (!key.includes("{{") || !key.includes("}}")) return resolveValue(index, key, key);
-        const resolved = resolveInlinePlaceholders(key, context);
-        return continuationFor(resolved, finalKey =>
-            resolveValue(index, key, typeof finalKey === "string" || typeof finalKey === "number" ? String(finalKey) : key));
+    async function resume(pending) {
+        do {
+            assign(await pending);
+            pending = advance();
+        } while (pending);
+        return result;
     }
 
-    function resolveDynamicKey(index, key) {
-        if (!key.startsWith("$") || reservedDataKey(key)) return resolveOrdinaryKey(index, key);
-        const resolvedKey = executeRecursive({ executeAST: key, ...context });
-        return continuationFor(resolvedKey, finalKey =>
-            resolveValue(index, key,
-                typeof finalKey === "string" || typeof finalKey === "number" ? String(finalKey) : key));
-    }
-
-    function next(index) {
-        return index < keys.length ? resolveKey(index, keys[index]) : resolvedObject;
-    }
-
-    return next(0);
+    const pending = advance();
+    return pending ? resume(pending) : result;
 }
 
 function toExecutionPromise(value) {
@@ -786,34 +785,6 @@ function executeArray(items, context) {
             results.push(value);
         }
         return results;
-    }
-    return next(0);
-}
-
-function executeOrdinaryObject(target, keys, context) {
-    const resolvedObject = {};
-    function assign(index, finalKey, finalValue) {
-        resolvedObject[finalKey] = finalValue;
-        context.registry.set(finalKey, finalValue);
-        if (context.sandbox && typeof context.sandbox === "object") context.sandbox[finalKey] = finalValue;
-        return next(index + 1);
-    }
-    function resolveValue(index, key, finalKey) {
-        let value = target[key];
-        if (typeof value === "string") {
-            if (value.startsWith("$") && !reservedDataKey(value)) value = executeRecursive({ ...context, executeAST: value });
-            else if (value.includes("{{") && value.includes("}}")) value = resolveInlinePlaceholders(value, context);
-        } else if (Array.isArray(value) || (typeof value === "object" && value !== null)) value = executeRecursive({ ...context, executeAST: value });
-        return continuationFor(value, result => assign(index, finalKey, result));
-    }
-    function resolveKey(index, key) {
-        if (!key.includes("{{") || !key.includes("}}")) return resolveValue(index, key, key);
-        const value = resolveInlinePlaceholders(key, context);
-        return continuationFor(value, result =>
-            resolveValue(index, key, typeof result === "string" || typeof result === "number" ? String(result) : key));
-    }
-    function next(index) {
-        return index >= keys.length ? resolvedObject : resolveKey(index, keys[index]);
     }
     return next(0);
 }
