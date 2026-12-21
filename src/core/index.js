@@ -634,7 +634,7 @@ async function executeEntries(target, keys, context, structured = false) {
 }
 
 function throwLoopControl(key) {
-    if (key === "$break" || key === "$continue") throw new ASTControl(key);
+    throw new ASTControl(key);
 }
 
 async function executeReturn(value, context) {
