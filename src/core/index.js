@@ -236,15 +236,12 @@ function getWhileDefinition(definition, keys) {
 }
 
 function createIterationScope({ sandbox, registry, variable, value }) {
-    const iterationSandbox = sandbox instanceof Map
-        ? undefined
-        : Object.create(sandbox || null);
+    const { nestedSandbox: iterationSandbox, nestedRegistry: iterationRegistry } = createNestedScope(sandbox, registry);
 
     if (iterationSandbox) {
         iterationSandbox[variable] = value;
     }
 
-    const iterationRegistry = new Map(registry);
     iterationRegistry.set(variable, value);
     iterationRegistry.set(`$${variable}`, value);
 
@@ -341,10 +338,7 @@ function getFunctionDefinition(definition) {
 }
 
 function createFunctionScope({ sandbox, registry, params, args, thisArg }) {
-    const functionSandbox = sandbox instanceof Map
-        ? undefined
-        : Object.create(sandbox || null);
-    const functionRegistry = new Map(registry);
+    const { nestedSandbox: functionSandbox, nestedRegistry: functionRegistry } = createNestedScope(sandbox, registry);
 
     functionRegistry.set("$this", thisArg);
     functionRegistry.set("this", thisArg);
