@@ -487,7 +487,7 @@ function evaluateConditionalMath(args, element, registry, exclude, params, valid
 }
 
 // Validate nested math before the inside-out matcher can execute its children.
-function invalidNestedMath(value, registry) {
+async function invalidNestedMath(value, registry) {
     let outerEnd = -1;
     for (let i = 0; i < value.length; i++) {
         const c = value[i];
@@ -501,7 +501,7 @@ function invalidNestedMath(value, registry) {
         if (end < 0) return { start: i, end: value.length };
         const args = value.slice(open + 1, end - 1);
         const nested = /\$|`|ObjectId\(/.test(args);
-        if ((nested || i < outerEnd) && evaluateConditionalMath(args, null, registry, [], [], true) !== true)
+        if ((nested || i < outerEnd) && await evaluateConditionalMath(args, null, registry, [], [], true) !== true)
             return { start: i, end };
         if (nested) outerEnd = Math.max(outerEnd, end);
     }
@@ -879,7 +879,7 @@ export async function processOperators(element, value, exclude = [], parent, par
     if (typeof value !== "string" || (!value.includes("$") && !value.includes("ObjectId()") && !value.includes("`"))) return value;
     // Only nested expressions need this extra preflight; direct math validates itself.
     if (/\$\s*\(/.test(value) && /\$[\s\S]*\$|\$[\s\S]*`|ObjectId\(/.test(value)) {
-        const invalid = invalidNestedMath(value, objectRegistry);
+        const invalid = await invalidNestedMath(value, objectRegistry);
         if (invalid) return "";
     }
     let processedValue = value, unresolvedTokens;
@@ -921,8 +921,7 @@ export async function processOperators(element, value, exclude = [], parent, par
                 Object.create(baseSandboxScope),
                 { element }
             );
-            const result = getValue(args, { node: element, registry: objectRegistry, sandbox: scope });
-            resolvedValue = result instanceof Promise ? result.then(String) : String(result);
+            resolvedValue = String(await getValue(args, { node: element, registry: objectRegistry, sandbox: scope }));
         } else {
             resolvedValue = resolveOperator(element, operator, args, parent, params, objectRegistry, exclude);
         }
@@ -991,10 +990,9 @@ export function resolveReference(expression, registry, sandbox, operation = fals
     return { ...resolved, assignmentScope };
 }
 
-export function getValue(expression, { node, registry = new Map(), sandbox } = {}) {
+export async function getValue(expression, { node, registry = new Map(), sandbox } = {}) {
     if (typeof expression !== "string") return expression;
-    const scoped = resolveReference(expression, registry, sandbox);
-    if (scoped instanceof Promise) return scoped.then(reference => reference.value);
+    const scoped = await resolveReference(expression, registry, sandbox);
     if (scoped.found) {
         // Literal global operators are values in a leaf expression, not function references.
         if (["$true", "$false", "$null", "$undefined"].includes(expression) &&
@@ -1028,7 +1026,7 @@ function invokeConstructorFallback(error, value, args) {
     throw error;
 }
 
-export function invokeStructured(key, { value, owner, assignmentScope }, parameter, { node, registry }) {
+export async function invokeStructured(key, { value, owner, assignmentScope }, parameter, { node, registry }) {
     if (assignmentScope && typeof value !== "function") {
         dotNotationToObject({ [key]: parameter }, assignmentScope);
         return parameter;
@@ -1037,8 +1035,7 @@ export function invokeStructured(key, { value, owner, assignmentScope }, paramet
     const args = argumentList(parameter);
     if (owner == null && isClassLike(value)) return invoke(value, undefined, args, true);
     try {
-        const result = invoke(value, owner ?? { element: node, registry }, args);
-        return result instanceof Promise ? result.catch(error => invokeConstructorFallback(error, value, args)) : result;
+        return await invoke(value, owner ?? { element: node, registry }, args);
     } catch (error) {
         return invokeConstructorFallback(error, value, args);
     }
