@@ -176,7 +176,7 @@ class ExpressionParser {
             }
             if (validateOnly) return true;
             this.position = 0;
-            const result = await (this.tokens.length === 1 ? this.parsePrimary(true) : this.parse());
+            const result = await this.parse();
             return this.peek() === undefined ? await unref(result) : null;
         } catch (error) {
             console.warn(`safeParse error: ${error.message} (Expr: "${this.expression}")`, error);
@@ -186,46 +186,37 @@ class ExpressionParser {
 
     // BEGIN GENERATED SHARED GRAMMAR
     // Canonical asynchronous expression grammar.
-    parse(active = true) { return this.parseAssignment(active); }
-
-    async parseAssignment(active) {
-        const left = await this.parseTernary(active);
-        if (this.peek() !== "=") return left;
-        this.consume();
-        const right = await this.parseAssignment(active);
-        if (!active) return undefined;
-        const value = unref(right);
-        return left instanceof Ref ? left.set(value) : value;
-    }
-
-    async parseTernary(active) {
-        const left = await this.parseBinary(active);
-        if (this.peek() !== "?") return left;
-        this.consume();
-        const condition = active && Boolean(unref(left));
-        const yes = await this.parseAssignment(condition);
-        if (this.peek() !== ":") throw new SyntaxError("Expected ':'");
-        this.consume();
-        const no = await this.parseAssignment(active && !condition);
-        return active ? unref(condition ? yes : no) : undefined;
-    }
-
-    async parseBinary(active, minPrecedence = 1) {
+    async parse(active = true, minPrecedence = 1) {
         let left = await this.parsePrimary(active);
         while (true) {
             const op = this.peek();
-            const precedence = op === "||" ? 1 : op === "&&" ? 2 :
-                comparisonOperators.has(op) ? 3 : op === "+" || op === "-" ? 4 :
-                op === "*" || op === "/" || op === "%" ? 5 : 0;
+            const precedence = op === "=" ? 1 : op === "?" ? 2 :
+                op === "||" ? 3 : op === "&&" ? 4 :
+                comparisonOperators.has(op) ? 5 : op === "+" || op === "-" ? 6 :
+                op === "*" || op === "/" || op === "%" ? 7 : 0;
             if (precedence < minPrecedence) break;
             this.consume();
-            const value = active && precedence <= 2 ? unref(left) : undefined;
-            const right = await this.parseBinary(active && (op === "||" ? !value :
+            if (op === "=") {
+                const right = await this.parse(active);
+                if (!active) return undefined;
+                const value = unref(right);
+                return left instanceof Ref ? left.set(value) : value;
+            }
+            if (op === "?") {
+                const condition = active && Boolean(unref(left));
+                const yes = await this.parse(condition);
+                if (this.peek() !== ":") throw new SyntaxError("Expected ':'");
+                this.consume();
+                const no = await this.parse(active && !condition);
+                return active ? unref(condition ? yes : no) : undefined;
+            }
+            const value = active && precedence <= 4 ? unref(left) : undefined;
+            const right = await this.parse(active && (op === "||" ? !value :
                 op === "&&" ? Boolean(value) : true), precedence + 1);
             if (!active) continue;
             if (op === "||") left = value || unref(right);
             else if (op === "&&") left = value && unref(right);
-            else if (precedence === 3) left = this.comparisonValue(active, left, op, right);
+            else if (precedence === 5) left = this.comparisonValue(active, left, op, right);
             else if (op === "+") left = unref(left) + unref(right);
             else if (op === "-") left = unref(left) - unref(right);
             else if (op === "*") left = unref(left) * unref(right);
