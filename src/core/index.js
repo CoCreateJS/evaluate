@@ -561,34 +561,26 @@ function createASTFunction(expression, { sandbox, node, registry }) {
     }
 
     const { params, body, bind } = getFunctionDefinition(functionExpression.$function);
-    const execute = (thisArg, args) => {
+    function execute(...args) {
         const { functionSandbox, functionRegistry } = createFunctionScope({
-            sandbox, registry, params, args, thisArg
+            sandbox, registry, params, args, thisArg: this
         });
         try {
-            return executeRecursive({
+            const result = executeRecursive({
                 executeAST: body,
                 sandbox: functionSandbox,
                 node,
                 registry: functionRegistry,
                 sequential: true
             });
+            return result instanceof Promise ? result.catch(finishControl) : result;
         } catch (control) {
             return finishControl(control);
         }
-    };
+    }
     const callback = isAsync
-        ? async function (...args) {
-            try {
-                return await execute(this, args);
-            } catch (control) {
-                return finishControl(control);
-            }
-        }
-        : function (...args) {
-            const result = execute(this, args);
-            return result instanceof Promise ? result.catch(finishControl) : result;
-        };
+        ? async function (...args) { return execute.apply(this, args); }
+        : execute;
 
     return { callback, bind };
 }
@@ -804,8 +796,7 @@ function executeRecursive({ executeAST, sandbox, node, registry, sequential = fa
     }
     if (structuralKey === "$null") return resolveNullish(targetNode.$null, context);
     if (structuralKey === "$await") {
-        const awaited = executeRecursive({ executeAST: targetNode.$await, ...context });
-        return (async () => await awaited)();
+        return Promise.resolve(executeRecursive({ executeAST: targetNode.$await, ...context }));
     }
     if (structuralKey === "$function" || structuralKey === "$async") {
         const { callback, bind } = createASTFunction(targetNode, context);
@@ -935,13 +926,7 @@ function toExecutionPromise(value) {
     let then;
     try { then = value.then; } catch (error) { return Promise.reject(error); }
     if (typeof then !== "function") return undefined;
-    return new Promise((resolve, reject) => {
-        let settled = false;
-        const fulfill = result => { if (!settled) { settled = true; resolve(result); } };
-        const fail = error => { if (!settled) { settled = true; reject(error); } };
-        try { Reflect.apply(then, value, [fulfill, fail]); }
-        catch (error) { fail(error); }
-    });
+    return new Promise((resolve, reject) => Reflect.apply(then, value, [resolve, reject]));
 }
 
 function continuationFor(value, next) {
