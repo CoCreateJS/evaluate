@@ -466,89 +466,44 @@ function isConditionalKey(key) {
     return key === "$if" || key?.startsWith("$if.");
 }
 
-function executeConditional(targetNode, structuralKey, context) {
-    const selected = selectConditionalBranch({
+async function executeConditional(targetNode, structuralKey, context) {
+    const selected = await selectConditionalBranch({
         definition: getIfDefinition(targetNode[structuralKey], structuralKey),
         evaluate: value => resolveConditionalValue(value, context),
-        exists: value => {
-            const resolved = resolveReference(
-                value,
-                context.registry,
-                context.sandbox,
-                false
-            );
-            return resolved instanceof Promise
-                ? resolved.then(result => result.found)
-                : resolved.found;
-        }
+        exists: async value => (await resolveReference(value, context.registry, context.sandbox, false)).found
     });
-    const executeBranch = result => result.found
-        ? executeRecursive({ executeAST: result.branch, ...context })
-        : undefined;
-    return selected instanceof Promise ? selected.then(executeBranch) : executeBranch(selected);
+    if (selected.found) return executeRecursive({ ...context, executeAST: selected.branch });
 }
 
-function resolveNullish(values, context) {
+async function resolveNullish(values, context) {
     if (!Array.isArray(values)) {
         throw new TypeError("AST '$null' requires an array of candidate values.");
     }
-
-    function next(index = 0) {
-        for (; index < values.length; index++) {
-            const resolved = resolveConditionalValue(values[index], context);
-            if (resolved instanceof Promise) {
-                return resolved.then(value => value ?? next(index + 1));
-            }
-            if (resolved !== null && resolved !== undefined) return resolved;
-        }
-        return undefined;
+    for (const candidate of values) {
+        const value = await resolveConditionalValue(candidate, context);
+        if (value !== null && value !== undefined) return value;
     }
-    return next();
 }
 
-function selectConditionalBranch({ definition, evaluate, exists }) {
+async function selectConditionalBranch({ definition, evaluate, exists }) {
     const { source, operator, branches } = definition;
     if (!branches || typeof branches !== "object" || Array.isArray(branches)) {
         throw new TypeError("AST '$if' comparison branches must be an object.");
     }
 
-    const entries = Object.entries(branches);
-    function select(sourceValue, sourceExists, index = 0) {
-        for (; index < entries.length; index++) {
-            const [condition, branch] = entries[index];
-            if (condition === "$else") continue;
-
-            const matches = conditionValue => operator === "$exists"
-                ? sourceExists === Boolean(conditionValue)
-                : queryData(
-                    { value: sourceValue },
-                    { value: { [operator]: conditionValue } }
-                );
-            const conditionValue = parseConditionalValue(condition, evaluate);
-            if (conditionValue instanceof Promise) {
-                return conditionValue.then(value => matches(value)
-                    ? { found: true, branch }
-                    : select(sourceValue, sourceExists, index + 1));
-            }
-            if (matches(conditionValue)) return { found: true, branch };
-        }
-
-        return Object.prototype.hasOwnProperty.call(branches, "$else")
-            ? { found: true, branch: branches.$else }
-            : { found: false };
+    const sourceValue = await evaluate(source);
+    const sourceExists = operator === "$exists" ? await exists(source) : false;
+    for (const [condition, branch] of Object.entries(branches)) {
+        if (condition === "$else") continue;
+        const conditionValue = await parseConditionalValue(condition, evaluate);
+        const matches = operator === "$exists"
+            ? sourceExists === Boolean(conditionValue)
+            : queryData({ value: sourceValue }, { value: { [operator]: conditionValue } });
+        if (matches) return { found: true, branch };
     }
-
-    function resolveExists(sourceValue) {
-        const sourceExists = operator === "$exists" ? exists(source) : false;
-        return sourceExists instanceof Promise
-            ? sourceExists.then(value => select(sourceValue, value))
-            : select(sourceValue, sourceExists);
-    }
-
-    const sourceValue = evaluate(source);
-    return sourceValue instanceof Promise
-        ? sourceValue.then(resolveExists)
-        : resolveExists(sourceValue);
+    return Object.prototype.hasOwnProperty.call(branches, "$else")
+        ? { found: true, branch: branches.$else }
+        : { found: false };
 }
 
 // Preserve structural dispatch and validation for keys previously re-entering the AST.
