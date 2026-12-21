@@ -923,7 +923,10 @@ export async function resolveReference(expression, registry, sandbox, operation 
     else if (operation && customOperators.has(root)) value = customOperators.get(root);
     else if (operation && customOperators.has(bare)) value = customOperators.get(bare);
     else return { found: false, value: undefined };
-    const assignmentScope = operation && path.length && value !== null &&
+    if (!path.length)
+        return { found: true, value, owner: undefined, assignmentScope: undefined, attempted: true };
+
+    const assignmentScope = operation && value !== null &&
         (typeof value === "object" || typeof value === "function") ? { [root]: value } : undefined;
     return { ...await readPath(value, path), assignmentScope, attempted: true };
 }
