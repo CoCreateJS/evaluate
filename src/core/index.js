@@ -493,21 +493,21 @@ function requiresStructuralDispatch(key) {
 }
 
 async function invokeOperator(key, resolvedOperator, param, context) {
-    const invoke = value => invokeStructured(key, resolvedOperator, value, {
+    let evaluatedParam = param;
+    if (!literalArgument(param)) {
+        const { nestedSandbox, nestedRegistry } = createNestedScope(context.sandbox, context.registry);
+        evaluatedParam = await executeRecursive({
+            executeAST: param,
+            sandbox: nestedSandbox,
+            node: context.node,
+            registry: nestedRegistry,
+            sequential: context.sequential
+        });
+    }
+    return invokeStructured(key, resolvedOperator, evaluatedParam, {
         node: context.node,
         registry: context.registry
     });
-    if (literalArgument(param)) return invoke(param);
-
-    const { nestedSandbox, nestedRegistry } = createNestedScope(context.sandbox, context.registry);
-    const evaluatedParam = await executeRecursive({
-        executeAST: param,
-        sandbox: nestedSandbox,
-        node: context.node,
-        registry: nestedRegistry,
-        sequential: context.sequential
-    });
-    return invoke(evaluatedParam);
 }
 
 async function executeRecursive({ executeAST, sandbox, node, registry, sequential = false } = {}) {
