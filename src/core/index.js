@@ -130,7 +130,7 @@ async function executeWorkflowDefinition(definition, payload) {
             executeAST: step,
             payload,
             sandbox: roots
-        }), true);
+        }));
         if (Array.isArray(results)) results[index] = result;
         else if (result && typeof result === "object") {
             Object.assign(results, result);
@@ -160,7 +160,7 @@ export async function evaluate(options = {}) {
         if (isWorkflowDefinition(options)) {
             return await executeWorkflowDefinition(options.executeAST, options.payload);
         }
-        return await executeRecursive(normalizeEvaluationOptions(options), true);
+        return await executeRecursive(normalizeEvaluationOptions(options));
     } catch (control) {
         return finishControl(control);
     }
@@ -260,13 +260,12 @@ const LOOP_CONTINUE = Symbol("loop-continue");
 const LOOP_BREAK = Symbol("loop-break");
 const LOOP_SUSPENDED = Symbol("loop-suspended");
 
-function createLoopContinuation(asyncMode) {
+function createLoopContinuation() {
     let pending;
     let resume;
     let reject;
 
     function suspend(value, onResume, onReject) {
-        if (!asyncMode) return onResume(value);
         pending = value;
         resume = onResume;
         reject = onReject;
@@ -302,23 +301,20 @@ function createLoopContinuation(asyncMode) {
     return { run, suspend };
 }
 
-function executeLoop(targetNode, keys, context, asyncMode) {
+function executeLoop(targetNode, keys, context) {
     const structuralKey = keys.length === 1 ? keys[0] : undefined;
     if (structuralKey === "$for") {
         const definition = getForDefinition(targetNode.$for);
-        if (definition.shouldAwait && !asyncMode) {
-            throw new Error("AST '$for' with '$await' requires evaluateAsync.");
-        }
-        const source = resolveConditionalValue(definition.source, context, asyncMode);
-        return continuationFor(source, asyncMode, iterable =>
-            executeForLoop(definition, iterable, context, asyncMode));
+        const source = resolveConditionalValue(definition.source, context);
+        return continuationFor(source, iterable =>
+            executeForLoop(definition, iterable, context));
     }
 
-    return executeWhileLoop(getWhileDefinition(targetNode, keys), context, asyncMode);
+    return executeWhileLoop(getWhileDefinition(targetNode, keys), context);
 }
 
-function executeWhileLoop({ body, condition, doFirst }, context, asyncMode) {
-    const continuation = createLoopContinuation(asyncMode);
+function executeWhileLoop({ body, condition, doFirst }, context) {
+    const continuation = createLoopContinuation();
     let firstIteration = true;
     let result;
 
@@ -332,7 +328,7 @@ function executeWhileLoop({ body, condition, doFirst }, context, asyncMode) {
     function runBody() {
         let value;
         try {
-            value = executeRecursive({ executeAST: body, ...context, sequential: true }, asyncMode);
+            value = executeRecursive({ executeAST: body, ...context, sequential: true });
         } catch (control) {
             if (!(control instanceof ASTControl)) throw control;
             if (control.type === "$break") return LOOP_BREAK;
@@ -340,7 +336,7 @@ function executeWhileLoop({ body, condition, doFirst }, context, asyncMode) {
             throw control;
         }
 
-        const pending = asyncMode ? toExecutionPromise(value) : undefined;
+        const pending = toExecutionPromise(value);
         return pending
             ? continuation.suspend(pending, resolved => { result = resolved; return step(); }, handle)
             : (result = value, LOOP_CONTINUE);
@@ -359,11 +355,11 @@ function executeWhileLoop({ body, condition, doFirst }, context, asyncMode) {
             if (firstIteration && doFirst) {
                 shouldRun = true;
             } else {
-                shouldRun = resolveConditionalValue(condition, context, asyncMode);
+                shouldRun = resolveConditionalValue(condition, context);
             }
             firstIteration = false;
 
-            const pending = asyncMode ? toExecutionPromise(shouldRun) : undefined;
+            const pending = toExecutionPromise(shouldRun);
             if (pending) {
                 return continuation.suspend(pending, value => value ? runBodyAfterCondition() : result);
             }
@@ -379,8 +375,8 @@ function executeWhileLoop({ body, condition, doFirst }, context, asyncMode) {
     return continuation.run(step);
 }
 
-function executeForLoop({ body, variable, shouldAwait }, source, context, asyncMode) {
-    const continuation = createLoopContinuation(asyncMode);
+function executeForLoop({ body, variable, shouldAwait }, source, context) {
+    const continuation = createLoopContinuation();
     const asyncIteratorMethod = shouldAwait && source &&
         typeof source[Symbol.asyncIterator] === "function" && source[Symbol.asyncIterator];
     const iteratorMethod = asyncIteratorMethod || (source && source[Symbol.iterator]);
@@ -436,7 +432,7 @@ function executeForLoop({ body, variable, shouldAwait }, source, context, asyncM
                 node: context.node,
                 registry: iterationRegistry,
                 sequential: true
-            }, asyncMode);
+            });
         } catch (control) {
             if (!(control instanceof ASTControl)) return handle(control);
             if (control.type === "$break") return LOOP_BREAK;
@@ -444,7 +440,7 @@ function executeForLoop({ body, variable, shouldAwait }, source, context, asyncM
             return handle(control);
         }
 
-        const pending = asyncMode ? toExecutionPromise(bodyResult) : undefined;
+        const pending = toExecutionPromise(bodyResult);
         return pending
             ? continuation.suspend(pending, resolved => { result = resolved; return step(); }, handle)
             : (result = bodyResult, LOOP_CONTINUE);
@@ -576,7 +572,7 @@ function createASTFunction(expression, { sandbox, node, registry }) {
                 node,
                 registry: functionRegistry,
                 sequential: true
-            }, isAsync);
+            });
         } catch (control) {
             return finishControl(control);
         }
@@ -589,7 +585,10 @@ function createASTFunction(expression, { sandbox, node, registry }) {
                 return finishControl(control);
             }
         }
-        : function (...args) { return execute(this, args); };
+        : function (...args) {
+            const result = execute(this, args);
+            return result instanceof Promise ? result.catch(finishControl) : result;
+        };
 
     return { callback, bind };
 }
@@ -639,33 +638,33 @@ function parseConditionalValue(value, evaluate) {
     return value;
 }
 
-function resolveConditionalValue(value, context, asyncMode) {
+function resolveConditionalValue(value, context) {
     if (typeof value === "string" && value.startsWith("$")) {
         const resolved = resolveReference(value, context.registry, context.sandbox, false);
         const read = scoped => {
             if (scoped.found || /^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(value)) {
-                return asyncMode ? toExecutionPromise(scoped.value) || scoped.value : scoped.value;
+                return toExecutionPromise(scoped.value) || scoped.value;
             }
-            return resolveConditionalResult(executeRecursive({ executeAST: value, ...context }, asyncMode), asyncMode);
+            return resolveConditionalResult(executeRecursive({ executeAST: value, ...context }));
         };
         return resolved instanceof Promise ? resolved.then(read) : read(resolved);
     }
 
-    return resolveConditionalResult(executeRecursive({ executeAST: value, ...context }, asyncMode), asyncMode);
+    return resolveConditionalResult(executeRecursive({ executeAST: value, ...context }));
 }
 
-function resolveConditionalResult(value, asyncMode) {
-    return asyncMode ? toExecutionPromise(value) || value : value;
+function resolveConditionalResult(value) {
+    return toExecutionPromise(value) || value;
 }
 
 function isConditionalKey(key) {
     return key === "$if" || key?.startsWith("$if.");
 }
 
-function executeConditional(targetNode, structuralKey, context, asyncMode) {
+function executeConditional(targetNode, structuralKey, context) {
     const selected = selectConditionalBranch({
         definition: getIfDefinition(targetNode[structuralKey], structuralKey),
-        evaluate: value => resolveConditionalValue(value, context, asyncMode),
+        evaluate: value => resolveConditionalValue(value, context),
         exists: value => {
             const resolved = resolveReference(
                 value,
@@ -679,19 +678,19 @@ function executeConditional(targetNode, structuralKey, context, asyncMode) {
         }
     });
     const executeBranch = result => result.found
-        ? executeRecursive({ executeAST: result.branch, ...context }, asyncMode)
+        ? executeRecursive({ executeAST: result.branch, ...context })
         : undefined;
     return selected instanceof Promise ? selected.then(executeBranch) : executeBranch(selected);
 }
 
-function resolveNullish(values, context, asyncMode) {
+function resolveNullish(values, context) {
     if (!Array.isArray(values)) {
         throw new TypeError("AST '$null' requires an array of candidate values.");
     }
 
     function next(index = 0) {
         for (; index < values.length; index++) {
-            const resolved = resolveConditionalValue(values[index], context, asyncMode);
+            const resolved = resolveConditionalValue(values[index], context);
             if (resolved instanceof Promise) {
                 return resolved.then(value => value ?? next(index + 1));
             }
@@ -754,11 +753,10 @@ function requiresStructuralDispatch(key) {
         key === "$function" || key === "$async" || key === "$for";
 }
 
-function invokeOperator(key, resolvedOperator, param, context, asyncMode) {
+function invokeOperator(key, resolvedOperator, param, context) {
     const invoke = value => invokeStructured(key, resolvedOperator, value, {
         node: context.node,
-        registry: context.registry,
-        async: asyncMode
+        registry: context.registry
     });
     if (literalArgument(param)) return invoke(param);
 
@@ -769,11 +767,11 @@ function invokeOperator(key, resolvedOperator, param, context, asyncMode) {
         node: context.node,
         registry: nestedRegistry,
         sequential: context.sequential
-    }, asyncMode);
-    return continuationFor(evaluatedParam, asyncMode, invoke);
+    });
+    return continuationFor(evaluatedParam, invoke);
 }
 
-function executeRecursive({ executeAST, sandbox, node, registry, sequential = false } = {}, asyncMode) {
+function executeRecursive({ executeAST, sandbox, node, registry, sequential = false } = {}) {
     const targetNode = executeAST !== undefined ? executeAST : node;
     if (targetNode === null || targetNode === undefined || literalArrayItem(targetNode)) return targetNode;
     if (!registry) {
@@ -788,45 +786,44 @@ function executeRecursive({ executeAST, sandbox, node, registry, sequential = fa
     const context = { sandbox, node, registry, sequential };
     if (typeof targetNode === "string") {
         if (targetNode === "$break" || targetNode === "$continue" || targetNode === "$return") throw new ASTControl(targetNode);
-        return getValue(targetNode, { node, registry, sandbox, async: asyncMode });
+        return getValue(targetNode, { node, registry, sandbox });
     }
-    if (Array.isArray(targetNode)) return executeArray(targetNode, context, asyncMode);
+    if (Array.isArray(targetNode)) return executeArray(targetNode, context);
     if (typeof targetNode !== "object") return targetNode;
     if (targetNode instanceof Date || targetNode instanceof RegExp) return targetNode;
     const keys = Object.keys(targetNode);
     const structuralKey = keys.length === 1 ? keys[0] : undefined;
     if (isConditionalKey(structuralKey)) {
-        return executeConditional(targetNode, structuralKey, context, asyncMode);
+        return executeConditional(targetNode, structuralKey, context);
     }
     if (structuralKey === "$break" || structuralKey === "$continue") {
         throwLoopControl(structuralKey);
     }
     if (structuralKey === "$return") {
-        return executeReturn(targetNode.$return, context, asyncMode);
+        return executeReturn(targetNode.$return, context);
     }
-    if (structuralKey === "$null") return resolveNullish(targetNode.$null, context, asyncMode);
+    if (structuralKey === "$null") return resolveNullish(targetNode.$null, context);
     if (structuralKey === "$await") {
-        if (!asyncMode) throw new Error("AST '$await' requires evaluateAsync.");
-        const awaited = executeRecursive({ executeAST: targetNode.$await, ...context }, true);
+        const awaited = executeRecursive({ executeAST: targetNode.$await, ...context });
         return (async () => await awaited)();
     }
     if (structuralKey === "$function" || structuralKey === "$async") {
         const { callback, bind } = createASTFunction(targetNode, context);
         if (bind === undefined) return callback;
-        const thisArg = executeRecursive({ executeAST: bind, ...context }, asyncMode);
-        return continuationFor(thisArg, asyncMode, value => callback.bind(value));
+        const thisArg = executeRecursive({ executeAST: bind, ...context });
+        return continuationFor(thisArg, value => callback.bind(value));
     }
     if (structuralKey === "$for") {
-        return executeLoop(targetNode, keys, context, asyncMode);
+        return executeLoop(targetNode, keys, context);
     }
     const executionKind = requiresComplexExecution(keys);
     if (executionKind === "loop") {
-        return executeLoop(targetNode, keys, context, asyncMode);
+        return executeLoop(targetNode, keys, context);
     }
     if (executionKind) {
-        return executeStructuredObject(targetNode, keys, context, asyncMode);
+        return executeStructuredObject(targetNode, keys, context);
     }
-    return executeOrdinaryObject(targetNode, keys, context, asyncMode);
+    return executeOrdinaryObject(targetNode, keys, context);
 }
 
 function requiresComplexExecution(keys) {
@@ -845,7 +842,7 @@ function requiresComplexExecution(keys) {
     return isLoop ? "loop" : isComplex;
 }
 
-function executeStructuredObject(targetNode, keys, context, asyncMode) {
+function executeStructuredObject(targetNode, keys, context) {
     const { sandbox, node, registry, sequential } = context;
     const structuralKey = keys.length === 1 ? keys[0] : undefined;
     if (structuralKey?.startsWith("$") && structuralKey.includes(".$")) {
@@ -854,16 +851,16 @@ function executeStructuredObject(targetNode, keys, context, asyncMode) {
 
     if (structuralKey?.startsWith("$")) {
         const resolved = resolveReference(structuralKey, registry, sandbox, true);
-        return continuationFor(resolved, asyncMode, operator =>
+        return continuationFor(resolved, operator =>
             operator.found || operator.assignmentScope
-                ? invokeOperator(structuralKey, operator, targetNode[structuralKey], context, asyncMode)
-                : executeStructuredEntries(targetNode, keys, context, asyncMode));
+                ? invokeOperator(structuralKey, operator, targetNode[structuralKey], context)
+                : executeStructuredEntries(targetNode, keys, context));
     }
 
-    return executeStructuredEntries(targetNode, keys, context, asyncMode);
+    return executeStructuredEntries(targetNode, keys, context);
 }
 
-function executeStructuredEntries(targetNode, keys, context, asyncMode) {
+function executeStructuredEntries(targetNode, keys, context) {
     const { sandbox, node, registry, sequential } = context;
     const resolvedObject = {};
 
@@ -878,30 +875,30 @@ function executeStructuredEntries(targetNode, keys, context, asyncMode) {
         let value = targetNode[key];
         if (typeof value === "string") {
             if (value.startsWith("$") && !reservedDataKey(value)) {
-                value = executeRecursive({ executeAST: value, ...context }, asyncMode);
+                value = executeRecursive({ executeAST: value, ...context });
             } else if (value.includes("{{") && value.includes("}}")) {
-                value = resolveInlinePlaceholders(value, context, asyncMode);
+                value = resolveInlinePlaceholders(value, context);
             }
         } else if (Array.isArray(value) || (typeof value === "object" && value !== null)) {
-            value = executeRecursive({ executeAST: value, ...context }, asyncMode);
+            value = executeRecursive({ executeAST: value, ...context });
         }
-        return continuationFor(value, asyncMode, result => assign(index, key, finalKey, result));
+        return continuationFor(value, result => assign(index, key, finalKey, result));
     }
 
     function resolveKey(index, key) {
         if (key === "$break" || key === "$continue") throwLoopControl(key);
-        if (key === "$return") return executeReturn(targetNode[key], context, asyncMode);
+        if (key === "$return") return executeReturn(targetNode[key], context);
 
         if (key.startsWith("$")) {
             const resolved = resolveReference(key, registry, sandbox, true);
-            return continuationFor(resolved, asyncMode, operator => {
+            return continuationFor(resolved, operator => {
                 if (typeof operator.value === "function" || operator.assignmentScope) {
                     if (requiresStructuralDispatch(key)) {
-                        const result = executeRecursive({ executeAST: { [key]: targetNode[key] }, ...context }, asyncMode);
-                        return continuationFor(result, asyncMode, value => assign(index, key, key, value));
+                        const result = executeRecursive({ executeAST: { [key]: targetNode[key] }, ...context });
+                        return continuationFor(result, value => assign(index, key, key, value));
                     }
-                    const result = invokeOperator(key, operator, targetNode[key], context, asyncMode);
-                    return continuationFor(result, asyncMode, value => assign(index, key, key, value));
+                    const result = invokeOperator(key, operator, targetNode[key], context);
+                    return continuationFor(result, value => assign(index, key, key, value));
                 }
                 return resolveDynamicKey(index, key);
             });
@@ -912,15 +909,15 @@ function executeStructuredEntries(targetNode, keys, context, asyncMode) {
 
     function resolveOrdinaryKey(index, key) {
         if (!key.includes("{{") || !key.includes("}}")) return resolveValue(index, key, key);
-        const resolved = resolveInlinePlaceholders(key, context, asyncMode);
-        return continuationFor(resolved, asyncMode, finalKey =>
+        const resolved = resolveInlinePlaceholders(key, context);
+        return continuationFor(resolved, finalKey =>
             resolveValue(index, key, typeof finalKey === "string" || typeof finalKey === "number" ? String(finalKey) : key));
     }
 
     function resolveDynamicKey(index, key) {
         if (!key.startsWith("$") || reservedDataKey(key)) return resolveOrdinaryKey(index, key);
-        const resolvedKey = executeRecursive({ executeAST: key, ...context }, asyncMode);
-        return continuationFor(resolvedKey, asyncMode, finalKey =>
+        const resolvedKey = executeRecursive({ executeAST: key, ...context });
+        return continuationFor(resolvedKey, finalKey =>
             resolveValue(index, key,
                 typeof finalKey === "string" || typeof finalKey === "number" ? String(finalKey) : key));
     }
@@ -947,8 +944,7 @@ function toExecutionPromise(value) {
     });
 }
 
-function continuationFor(value, asyncMode, next) {
-    if (!asyncMode) return next(value);
+function continuationFor(value, next) {
     const pending = toExecutionPromise(value);
     return pending ? pending.then(next) : next(value);
 }
@@ -961,14 +957,14 @@ function raiseReturn(value) {
     throw new ASTControl("$return", value);
 }
 
-function executeReturn(value, context, asyncMode) {
-    const result = executeRecursive({ executeAST: value, ...context }, asyncMode);
-    return continuationFor(result, asyncMode, raiseReturn);
+function executeReturn(value, context) {
+    const result = executeRecursive({ executeAST: value, ...context });
+    return continuationFor(result, raiseReturn);
 }
 
-function executeArray(items, context, asyncMode) {
-    if (asyncMode && !context.sequential) {
-        const results = items.map(item => literalArrayItem(item) ? item : executeRecursive({ ...context, executeAST: item }, asyncMode));
+function executeArray(items, context) {
+    if (!context.sequential) {
+        const results = items.map(item => literalArrayItem(item) ? item : executeRecursive({ ...context, executeAST: item }));
         const pending = results.map(toExecutionPromise);
         return pending.some(Boolean) ? Promise.all(results.map((value, index) => pending[index] || value)) : results;
     }
@@ -976,8 +972,8 @@ function executeArray(items, context, asyncMode) {
     function next(index) {
         for (; index < items.length; index++) {
             const item = items[index];
-            const value = literalArrayItem(item) ? item : executeRecursive({ ...context, executeAST: item }, asyncMode);
-            const pending = asyncMode ? toExecutionPromise(value) : undefined;
+            const value = literalArrayItem(item) ? item : executeRecursive({ ...context, executeAST: item });
+            const pending = toExecutionPromise(value);
             if (pending) return pending.then(resolved => { results.push(resolved); return next(index + 1); });
             results.push(value);
         }
@@ -986,7 +982,7 @@ function executeArray(items, context, asyncMode) {
     return next(0);
 }
 
-function executeOrdinaryObject(target, keys, context, asyncMode) {
+function executeOrdinaryObject(target, keys, context) {
     const resolvedObject = {};
     function assign(index, finalKey, finalValue) {
         resolvedObject[finalKey] = finalValue;
@@ -997,15 +993,15 @@ function executeOrdinaryObject(target, keys, context, asyncMode) {
     function resolveValue(index, key, finalKey) {
         let value = target[key];
         if (typeof value === "string") {
-            if (value.startsWith("$") && !reservedDataKey(value)) value = executeRecursive({ ...context, executeAST: value }, asyncMode);
-            else if (value.includes("{{") && value.includes("}}")) value = resolveInlinePlaceholders(value, context, asyncMode);
-        } else if (Array.isArray(value) || (typeof value === "object" && value !== null)) value = executeRecursive({ ...context, executeAST: value }, asyncMode);
-        return continuationFor(value, asyncMode, result => assign(index, finalKey, result));
+            if (value.startsWith("$") && !reservedDataKey(value)) value = executeRecursive({ ...context, executeAST: value });
+            else if (value.includes("{{") && value.includes("}}")) value = resolveInlinePlaceholders(value, context);
+        } else if (Array.isArray(value) || (typeof value === "object" && value !== null)) value = executeRecursive({ ...context, executeAST: value });
+        return continuationFor(value, result => assign(index, finalKey, result));
     }
     function resolveKey(index, key) {
         if (!key.includes("{{") || !key.includes("}}")) return resolveValue(index, key, key);
-        const value = resolveInlinePlaceholders(key, context, asyncMode);
-        return continuationFor(value, asyncMode, result =>
+        const value = resolveInlinePlaceholders(key, context);
+        return continuationFor(value, result =>
             resolveValue(index, key, typeof result === "string" || typeof result === "number" ? String(result) : key));
     }
     function next(index) {
@@ -1014,7 +1010,7 @@ function executeOrdinaryObject(target, keys, context, asyncMode) {
     return next(0);
 }
 
-function resolveInlinePlaceholders(str, context, asyncMode) {
+function resolveInlinePlaceholders(str, context) {
     let result = str;
     const regex = /\{\{\s*([\w\W]+?)\s*\}\}/g;
 
@@ -1041,10 +1037,10 @@ function resolveInlinePlaceholders(str, context, asyncMode) {
                 }
                 if (!resolved.found || resolved.value === variablePath) continue;
                 value = ["$true", "$false", "$null", "$undefined"].includes(variablePath)
-                    ? executeRecursive({ executeAST: variablePath, ...context }, asyncMode)
+                    ? executeRecursive({ executeAST: variablePath, ...context })
                     : resolved.value;
             } else {
-                value = executeRecursive({ executeAST: variablePath, ...context }, asyncMode);
+                value = executeRecursive({ executeAST: variablePath, ...context });
             }
             if (value instanceof Promise) {
                 return value.then(value => {
