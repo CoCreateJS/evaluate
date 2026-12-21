@@ -34,17 +34,14 @@ function resolvePayloadData(payload, execute) {
 }
 
 function normalizeEvaluationOptions(options = {}) {
-    const originalSandbox = options.sandbox;
-    const localScope = options.scope;
-    const payload = options.payload;
+    const { sandbox: originalSandbox, scope: localScope, payload } = options;
     const execute = resolveExecution(payload);
     const data = resolvePayloadData(payload, execute);
 
-    const scope = originalSandbox instanceof Map
-        ? new Map()
-        : Object.create(null);
+    const isMap = originalSandbox instanceof Map;
+    const scope = isMap ? new Map() : Object.create(null);
     // Sandbox roots are additive; payload, data, and registered service roots own collisions.
-    const setRoot = (key, value) => originalSandbox instanceof Map
+    const setRoot = (key, value) => isMap
         ? scope.set(key, value)
         : scope[key] = value;
     const addRoots = (value) => {
@@ -62,12 +59,10 @@ function normalizeEvaluationOptions(options = {}) {
     // registered globals or the reserved payload roots.
     addRoots(localScope);
 
-    setRoot("payload", payload);
-    setRoot("$payload", payload);
-    setRoot("data", data);
-    setRoot("$data", data);
-    setRoot("execute", execute);
-    setRoot("$execute", execute);
+    for (const [key, value] of Object.entries({ payload, data, execute })) {
+        setRoot(key, value);
+        setRoot("$" + key, value);
+    }
 
     return { ...options, sandbox: scope };
 }
@@ -225,7 +220,7 @@ function reservedDataKey(key) {
 }
 
 function getWhileDefinition(definition, keys) {
-    if (keys.length !== 2 || !((keys[0] === "$do" && keys[1] === "$while") || (keys[0] === "$while" && keys[1] === "$do"))) {
+    if (keys.length !== 2 || !keys.includes("$do") || !keys.includes("$while")) {
         throw new Error("AST loops require exactly one '$do' body and one '$while' condition.");
     }
     return {
@@ -238,9 +233,7 @@ function getWhileDefinition(definition, keys) {
 function createIterationScope({ sandbox, registry, variable, value }) {
     const { nestedSandbox: iterationSandbox, nestedRegistry: iterationRegistry } = createNestedScope(sandbox, registry);
 
-    if (iterationSandbox) {
-        iterationSandbox[variable] = value;
-    }
+    if (iterationSandbox) iterationSandbox[variable] = value;
 
     iterationRegistry.set(variable, value);
     iterationRegistry.set(`$${variable}`, value);
