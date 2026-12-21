@@ -1,5 +1,5 @@
-import { xmlToObject, objectToXml } from "@cocreate/utils";
 import {
+    xmlToObject, objectToXml,
     Statistics, Vector, Spatial, Density,
     ObjectId, uid, uuid
 } from "@cocreate/utils";
