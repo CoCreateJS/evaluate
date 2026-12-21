@@ -604,7 +604,7 @@ function evaluateConditionalMath(args, element, registry, exclude, params, valid
             const method = source.match(/^\$([\w]+)(\.[\w.]+\(.*\))$/s);
             const input = method && registry.has(method[1]) ? `$( ${method[1]}${method[2]} )` : source;
             const localParams = [];
-            const result = processOperators(element, input, exclude, null, localParams, registry);
+            const result = scanOperators(element, input, exclude, null, localParams, registry);
             if (result?.params && Array.isArray(result.params) && result.objectRegistry === registry)
                 return resumeOperators(element, result, exclude, null, registry, root === "$param" ? params : undefined);
             if (root === "$param") params.push(...localParams);
@@ -984,7 +984,7 @@ function resolveOperator(element, operator, args, parent, params, objectRegistry
         typeof args === "string" &&
         args.includes("$")
     ) {
-        args = processOperators(element, args, exclude, operator, params, objectRegistry);
+        args = scanOperators(element, args, exclude, operator, params, objectRegistry);
     }
 
     // Environment roots and `$()` do not require a DOM receiver.
@@ -1035,6 +1035,15 @@ function plainReferencePlan(value, registry) {
 }
 
 export function processOperators(element, value, exclude = [], parent, params = [], objectRegistry = new Map()) {
+    const result = scanOperators(element, value, exclude, parent, params, objectRegistry);
+    if (parent) return result;
+    if (result?.params === params) {
+        return resumeOperators(element, result, exclude, parent, objectRegistry);
+    }
+    return unpackTokens(result, objectRegistry);
+}
+
+function scanOperators(element, value, exclude, parent, params, objectRegistry) {
     if (typeof value !== "string" || (!value.includes("$") && !value.includes("ObjectId()") && !value.includes("`"))) return value;
     // Only nested expressions need this extra preflight; direct math validates itself.
     if (/\$\s*\(/.test(value) && /\$[\s\S]*\$|\$[\s\S]*`|ObjectId\(/.test(value)) {
@@ -1148,7 +1157,7 @@ async function resumeOperators(element, result, exclude, parent, objectRegistry,
             return token;
         });
         const nextParams = [];
-        result = processOperators(element, resumedValue, exclude, parent, nextParams, objectRegistry);
+        result = scanOperators(element, resumedValue, exclude, parent, nextParams, objectRegistry);
         if (collected && !(result && typeof result === "object" && result.params)) collected.push(...nextParams);
     }
     return parent ? result : unpackTokens(result, objectRegistry);
@@ -1196,10 +1205,7 @@ export function getValue(expression, { node, registry = new Map(), sandbox } = {
             }
         }
     }
-    const result = processOperators(node || null, expression, [], null, [], registry);
-    if (result && typeof result === "object" && result.params)
-        return resumeOperators(node || null, result, [], null, registry, undefined);
-    return unpackTokens(result, registry);
+    return processOperators(node || null, expression, [], null, [], registry);
 }
 
 function isClassLike(func) {
