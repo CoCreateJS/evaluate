@@ -1035,21 +1035,25 @@ function resolveInlinePlaceholders(str, context, asyncMode) {
         let match;
         while ((match = regex.exec(str)) !== null) {
             const [placeholder, variablePath] = match;
-            const evaluate = () => executeRecursive({ executeAST: variablePath, ...context }, asyncMode);
+            let value;
             if (/^\$[\w$-]+(?:\.[\w$-]+|\[\d+\])*$/.test(variablePath)) {
                 const resolved = resolveReference(variablePath, context.registry, context.sandbox, false);
                 if (resolved instanceof Promise) {
-                    return resolved.then(value => {
-                        if (!value.found || value.value === variablePath) return next();
-                        return Promise.resolve(evaluate()).then(value => {
+                    return resolved.then(reference => {
+                        if (!reference.found || reference.value === variablePath) return next();
+                        return Promise.resolve(reference.value).then(value => {
                             replace(placeholder, value);
                             return next();
                         });
                     });
                 }
                 if (!resolved.found || resolved.value === variablePath) continue;
+                value = ["$true", "$false", "$null", "$undefined"].includes(variablePath)
+                    ? executeRecursive({ executeAST: variablePath, ...context }, asyncMode)
+                    : resolved.value;
+            } else {
+                value = executeRecursive({ executeAST: variablePath, ...context }, asyncMode);
             }
-            const value = evaluate();
             if (value instanceof Promise) {
                 return value.then(value => {
                     replace(placeholder, value);
