@@ -256,241 +256,64 @@ function createIterationScope({ sandbox, registry, variable, value }) {
     return { iterationSandbox, iterationRegistry };
 }
 
-const LOOP_CONTINUE = Symbol("loop-continue");
-const LOOP_BREAK = Symbol("loop-break");
-const LOOP_SUSPENDED = Symbol("loop-suspended");
-
-function createLoopContinuation() {
-    let pending;
-    let resume;
-    let reject;
-
-    function suspend(value, onResume, onReject) {
-        pending = value;
-        resume = onResume;
-        reject = onReject;
-        return LOOP_SUSPENDED;
-    }
-
-    async function continueLoop() {
-        while (true) {
-            let value;
-            try {
-                value = await pending;
-            } catch (error) {
-                const onReject = reject;
-                pending = resume = reject = undefined;
-                if (!onReject) throw error;
-                const outcome = onReject(error);
-                if (outcome !== LOOP_SUSPENDED) return outcome;
-                continue;
-            }
-
-            const onResume = resume;
-            pending = resume = reject = undefined;
-            const outcome = onResume(value);
-            if (outcome !== LOOP_SUSPENDED) return outcome;
-        }
-    }
-
-    function run(step) {
-        const outcome = step();
-        return outcome === LOOP_SUSPENDED ? continueLoop() : outcome;
-    }
-
-    return { run, suspend };
-}
-
-function executeLoop(targetNode, keys, context) {
-    const structuralKey = keys.length === 1 ? keys[0] : undefined;
-    if (structuralKey === "$for") {
+async function executeLoop(targetNode, keys, context) {
+    if (keys.length === 1 && keys[0] === "$for") {
         const definition = getForDefinition(targetNode.$for);
-        const source = resolveConditionalValue(definition.source, context);
-        return continuationFor(source, iterable =>
-            executeForLoop(definition, iterable, context));
+        const source = await resolveConditionalValue(definition.source, context);
+        return executeForLoop(definition, source, context);
     }
-
     return executeWhileLoop(getWhileDefinition(targetNode, keys), context);
 }
 
-function executeWhileLoop({ body, condition, doFirst }, context) {
-    const continuation = createLoopContinuation();
-    let firstIteration = true;
+async function executeWhileLoop({ body, condition, doFirst }, context) {
     let result;
-
-    function handle(control) {
-        if (!(control instanceof ASTControl)) throw control;
-        if (control.type === "$break") return result;
-        if (control.type === "$continue") return step();
-        throw control;
-    }
-
-    function runBody() {
-        let value;
+    while (doFirst || await resolveConditionalValue(condition, context)) {
+        doFirst = false;
         try {
-            value = executeRecursive({ executeAST: body, ...context, sequential: true });
+            result = await executeRecursive({ executeAST: body, ...context, sequential: true });
         } catch (control) {
             if (!(control instanceof ASTControl)) throw control;
-            if (control.type === "$break") return LOOP_BREAK;
-            if (control.type === "$continue") return LOOP_CONTINUE;
-            throw control;
-        }
-
-        const pending = toExecutionPromise(value);
-        return pending
-            ? continuation.suspend(pending, resolved => { result = resolved; return step(); }, handle)
-            : (result = value, LOOP_CONTINUE);
-    }
-
-    function runBodyAfterCondition() {
-        const outcome = runBody();
-        if (outcome === LOOP_BREAK) return result;
-        if (outcome === LOOP_CONTINUE) return step();
-        return outcome;
-    }
-
-    function step() {
-        while (true) {
-            let shouldRun;
-            if (firstIteration && doFirst) {
-                shouldRun = true;
-            } else {
-                shouldRun = resolveConditionalValue(condition, context);
-            }
-            firstIteration = false;
-
-            const pending = toExecutionPromise(shouldRun);
-            if (pending) {
-                return continuation.suspend(pending, value => value ? runBodyAfterCondition() : result);
-            }
-            if (!shouldRun) return result;
-
-            const outcome = runBody();
-            if (outcome === LOOP_BREAK) return result;
-            if (outcome === LOOP_CONTINUE) continue;
-            return outcome;
+            if (control.type === "$break") break;
+            if (control.type !== "$continue") throw control;
         }
     }
-
-    return continuation.run(step);
+    return result;
 }
 
-function executeForLoop({ body, variable, shouldAwait }, source, context) {
-    const continuation = createLoopContinuation();
-    const asyncIteratorMethod = shouldAwait && source &&
-        typeof source[Symbol.asyncIterator] === "function" && source[Symbol.asyncIterator];
-    const iteratorMethod = asyncIteratorMethod || (source && source[Symbol.iterator]);
-    if (typeof iteratorMethod !== "function") {
-        throw new TypeError(shouldAwait
-            ? "AST '$for' '$await' source is not iterable."
-            : "AST '$for' source is not synchronously iterable.");
+async function executeForLoop({ body, variable, shouldAwait }, source, context) {
+    if (source == null || (typeof source[Symbol.iterator] !== "function" &&
+        !(shouldAwait && typeof source[Symbol.asyncIterator] === "function"))) {
+        throw new TypeError("AST '$for' source is not iterable.");
     }
-
-    const awaitIteratorClose = shouldAwait;
-    const isLiteralBody = literalArrayItem(body);
     let result;
-
-    if (!shouldAwait && isLiteralBody) {
-        for (const value of source) result = body;
-        return result;
-    }
-
-    const iterator = Reflect.apply(iteratorMethod, source, []);
-
-    function closeWith(action) {
-        if (!iterator || typeof iterator.return !== "function") return action();
-        const closed = Reflect.apply(iterator.return, iterator, []);
-        const pending = awaitIteratorClose ? toExecutionPromise(closed) : undefined;
-        return pending ? continuation.suspend(pending, action) : action();
-    }
-
-    function handle(control) {
-        if (control instanceof ASTControl) {
-            if (control.type === "$break") return closeWith(() => result);
-            if (control.type === "$continue") return step();
+    async function* values() {
+        if (shouldAwait) {
+            yield* source;
+        } else {
+            for (const value of source) yield { value };
         }
-        return closeWith(() => { throw control; });
     }
-
-    function runBody(value) {
-        if (literalArrayItem(body)) {
-            result = body;
-            return LOOP_CONTINUE;
-        }
-
-        const { iterationSandbox, iterationRegistry } = createIterationScope({
-            sandbox: context.sandbox,
-            registry: context.registry,
-            variable,
-            value
-        });
-        let bodyResult;
+    for await (const item of values()) {
+        const value = shouldAwait ? item : item.value;
         try {
-            bodyResult = executeRecursive({
-                executeAST: body,
-                sandbox: iterationSandbox,
-                node: context.node,
-                registry: iterationRegistry,
-                sequential: true
-            });
-        } catch (control) {
-            if (!(control instanceof ASTControl)) return handle(control);
-            if (control.type === "$break") return LOOP_BREAK;
-            if (control.type === "$continue") return LOOP_CONTINUE;
-            return handle(control);
-        }
-
-        const pending = toExecutionPromise(bodyResult);
-        return pending
-            ? continuation.suspend(pending, resolved => { result = resolved; return step(); }, handle)
-            : (result = bodyResult, LOOP_CONTINUE);
-    }
-
-    function runValue(value) {
-        if (shouldAwait && !asyncIteratorMethod) {
-            const pending = toExecutionPromise(value);
-            if (pending) return continuation.suspend(pending, runBody, handle);
-        }
-        return runBody(value);
-    }
-
-    function step() {
-        while (true) {
-            let item;
-            try {
-                item = iterator.next();
-            } catch (error) {
-                return handle(error);
-            }
-
-            if (shouldAwait) {
-                const pending = toExecutionPromise(item) || Promise.resolve(item);
-                return continuation.suspend(pending, next => {
-                    if (next.done) return result;
-                    if (isLiteralBody) {
-                        result = body;
-                        return step();
-                    }
-                    const outcome = runValue(next.value);
-                    if (outcome === LOOP_BREAK) return closeWith(() => result);
-                    if (outcome === LOOP_CONTINUE) return step();
-                    return outcome === undefined ? step() : outcome;
-                }, handle);
-            }
-
-            if (item.done) return result;
-            if (isLiteralBody) {
+            if (literalArrayItem(body)) {
                 result = body;
                 continue;
             }
-            const outcome = runValue(item.value);
-            if (outcome === LOOP_BREAK) return closeWith(() => result);
-            if (outcome === LOOP_CONTINUE) continue;
-            return outcome === undefined ? step() : outcome;
+            const { iterationSandbox, iterationRegistry } = createIterationScope({
+                sandbox: context.sandbox, registry: context.registry, variable, value
+            });
+            result = await executeRecursive({
+                executeAST: body, sandbox: iterationSandbox, node: context.node,
+                registry: iterationRegistry, sequential: true
+            });
+        } catch (control) {
+            if (!(control instanceof ASTControl)) throw control;
+            if (control.type === "$break") break;
+            if (control.type !== "$continue") throw control;
         }
     }
-
-    return continuation.run(step);
+    return result;
 }
 
 function createNestedScope(sandbox, registry) {
