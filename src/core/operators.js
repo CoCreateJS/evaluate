@@ -578,7 +578,7 @@ function conditionalMath(expression) {
     return candidate;
 }
 
-function evaluateConditionalMath(args, element, registry, exclude, params, validateOnly = false, lazy = false) {
+function evaluateConditionalMath(args, element, registry, exclude, params, validateOnly = false) {
     const deferred = new Map();
     let expression = "", start = 0;
     for (let i = 0; i < args.length; i++) {
@@ -604,12 +604,12 @@ function evaluateConditionalMath(args, element, registry, exclude, params, valid
             const method = source.match(/^\$([\w]+)(\.[\w.]+\(.*\))$/s);
             const input = method && registry.has(method[1]) ? `$( ${method[1]}${method[2]} )` : source;
             const localParams = [];
-            const result = processOperators(element, input, exclude, null, localParams, registry, lazy);
+            const result = processOperators(element, input, exclude, null, localParams, registry);
             if (result?.params && Array.isArray(result.params) && result.objectRegistry === registry)
-                return resumeOperators(element, result, exclude, null, registry, root === "$param" ? params : undefined, lazy);
+                return resumeOperators(element, result, exclude, null, registry, root === "$param" ? params : undefined);
             if (root === "$param") params.push(...localParams);
-            return lazy && typeof result === "string" && result.includes("__OBJ_")
-                ? unpackTokens(result, registry, true)
+            return typeof result === "string" && result.includes("__OBJ_")
+                ? unpackTokens(result, registry)
                 : result;
         });
         expression += args.slice(start, i) + token;
@@ -930,7 +930,7 @@ function processValues(elements, operator, args, parent, objectRegistry) {
     return results;
 }
 
-export function unpackTokens(val, registry, lazy = false) {
+export function unpackTokens(val, registry) {
     if (typeof val !== "string" || !val.includes("__OBJ_")) return val;
     if (/^__OBJ_\d+__$/.test(val) && registry.has(val)) return registry.get(val);
 
@@ -938,7 +938,7 @@ export function unpackTokens(val, registry, lazy = false) {
     let result = "", end = 0;
     function append(match, base, parsed) {
         const value = parsed ?? registry.get(base);
-        result += value === undefined && (lazy || !registry.has(base))
+        result += value === undefined
             ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
         end = match.index + match[0].length;
     }
@@ -949,10 +949,8 @@ export function unpackTokens(val, registry, lazy = false) {
             match = item.value;
             result += val.slice(end, match.index);
             base = match[0].match(/^__OBJ_\d+__/)[0];
-            parsed = lazy
-                ? match[0] === base ? registry.get(base) : safeParse(match[0], registry, false, new Map())
-                : safeParse(match[0], registry);
-            if (lazy && parsed != null && (typeof parsed === "object" || typeof parsed === "function")) {
+            parsed = match[0] === base ? registry.get(base) : safeParse(match[0], registry, false, new Map());
+            if (parsed != null && (typeof parsed === "object" || typeof parsed === "function")) {
                 let then;
                 try { then = parsed.then; } catch (error) { return Promise.reject(error); }
                 if (then === Promise.prototype.then && parsed instanceof Promise &&
@@ -974,7 +972,7 @@ export function unpackTokens(val, registry, lazy = false) {
     return pending ? resume(pending) : result + val.slice(end);
 }
 
-function resolveOperator(element, operator, args, parent, params, objectRegistry, exclude, lazy) {
+function resolveOperator(element, operator, args, parent, params, objectRegistry, exclude) {
     if (params.some((p) => p instanceof Promise)) return "";
     // Query operators receive selector syntax (for example "$closest form input").
     // Let queryElements interpret its traversal tokens instead of treating
@@ -986,7 +984,7 @@ function resolveOperator(element, operator, args, parent, params, objectRegistry
         typeof args === "string" &&
         args.includes("$")
     ) {
-        args = processOperators(element, args, exclude, operator, params, objectRegistry, lazy);
+        args = processOperators(element, args, exclude, operator, params, objectRegistry);
     }
 
     // Environment roots and `$()` do not require a DOM receiver.
@@ -1007,7 +1005,7 @@ function resolveOperator(element, operator, args, parent, params, objectRegistry
         }
     }
 
-    if (lazy && operator === "$" && typeof args === "string" && !params.some(p => p instanceof Promise))
+    if (operator === "$" && typeof args === "string" && !params.some(p => p instanceof Promise))
         // Numeric expressions cannot traverse a loadable property.
         return /^[\d\s.+\-*/%()?:<>=!&|]+$/.test(args)
             ? safeParse(args, objectRegistry)
@@ -1036,7 +1034,7 @@ function plainReferencePlan(value, registry) {
     return matches;
 }
 
-export function processOperators(element, value, exclude = [], parent, params = [], objectRegistry = new Map(), lazy = false) {
+export function processOperators(element, value, exclude = [], parent, params = [], objectRegistry = new Map()) {
     if (typeof value !== "string" || (!value.includes("$") && !value.includes("ObjectId()") && !value.includes("`"))) return value;
     // Only nested expressions need this extra preflight; direct math validates itself.
     if (/\$\s*\(/.test(value) && /\$[\s\S]*\$|\$[\s\S]*`|ObjectId\(/.test(value)) {
@@ -1069,7 +1067,7 @@ export function processOperators(element, value, exclude = [], parent, params = 
         let resolvedValue;
         let foundReference = false;
         if (lazyMath) {
-            resolvedValue = evaluateConditionalMath(args, element, objectRegistry, exclude, params, false, lazy);
+            resolvedValue = evaluateConditionalMath(args, element, objectRegistry, exclude, params, false);
         } else if (scoped) {
             const reference = resolveReference(textToReplace, objectRegistry);
             if (reference instanceof Promise) {
@@ -1086,10 +1084,10 @@ export function processOperators(element, value, exclude = [], parent, params = 
                 Object.create(baseSandboxScope),
                 { element }
             );
-            const result = getValue(args, { node: element, registry: objectRegistry, sandbox: scope, async: lazy });
+            const result = getValue(args, { node: element, registry: objectRegistry, sandbox: scope });
             resolvedValue = result instanceof Promise ? result.then(String) : String(result);
         } else {
-            resolvedValue = resolveOperator(element, operator, args, parent, params, objectRegistry, exclude, lazy);
+            resolvedValue = resolveOperator(element, operator, args, parent, params, objectRegistry, exclude);
         }
         if (resolvedValue === undefined && !foundReference && !globalOperatorNames.has(operator)) {
             if (operator === "$undefined" && processedValue.trim() === operator)
@@ -1134,14 +1132,13 @@ export function processOperators(element, value, exclude = [], parent, params = 
                 processedValue = processedValue.replaceAll(token, unresolvedTokens.get(token));
             }
         }
-        if (!hasPromise && !parent && !lazy) processedValue = unpackTokens(processedValue, objectRegistry);
     }
 
     if (hasPromise) return { value: processedValue, params, objectRegistry };
     return processedValue;
 }
 
-async function resumeOperators(element, result, exclude, parent, objectRegistry, collected, lazy = false) {
+async function resumeOperators(element, result, exclude, parent, objectRegistry, collected) {
     while (result && typeof result === "object" && result.params) {
         const resolvedParams = await Promise.all(result.params);
         objectRegistry = result.objectRegistry || objectRegistry;
@@ -1151,10 +1148,10 @@ async function resumeOperators(element, result, exclude, parent, objectRegistry,
             return token;
         });
         const nextParams = [];
-        result = processOperators(element, resumedValue, exclude, parent, nextParams, objectRegistry, lazy);
+        result = processOperators(element, resumedValue, exclude, parent, nextParams, objectRegistry);
         if (collected && !(result && typeof result === "object" && result.params)) collected.push(...nextParams);
     }
-    return parent ? result : unpackTokens(result, objectRegistry, lazy);
+    return parent ? result : unpackTokens(result, objectRegistry);
 }
 
 // Shared AST reference lookup. Operation keys may resolve registered operators
@@ -1181,7 +1178,7 @@ export function resolveReference(expression, registry, sandbox, operation = fals
     return { ...resolved, assignmentScope };
 }
 
-export function getValue(expression, { node, registry = new Map(), sandbox, async = false } = {}) {
+export function getValue(expression, { node, registry = new Map(), sandbox } = {}) {
     if (typeof expression !== "string") return expression;
     const scoped = resolveReference(expression, registry, sandbox);
     if (scoped instanceof Promise) return scoped.then(reference => reference.value);
@@ -1199,10 +1196,10 @@ export function getValue(expression, { node, registry = new Map(), sandbox, asyn
             }
         }
     }
-    const result = processOperators(node || null, expression, [], null, [], registry, async);
-    if (async && result && typeof result === "object" && result.params)
-        return resumeOperators(node || null, result, [], null, registry, undefined, true);
-    return unpackTokens(result, registry, async);
+    const result = processOperators(node || null, expression, [], null, [], registry);
+    if (result && typeof result === "object" && result.params)
+        return resumeOperators(node || null, result, [], null, registry, undefined);
+    return unpackTokens(result, registry);
 }
 
 function isClassLike(func) {
