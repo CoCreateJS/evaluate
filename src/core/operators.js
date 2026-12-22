@@ -320,9 +320,12 @@ class ExpressionParser {
             return value;
         }
 
-        const parent = await awaitReference(readPath(value, path.slice(1, -1), true));
-        if (!parent.found) return undefined;
-        let owner = parent.value;
+        let owner = value;
+        if (path.length > 2) {
+            const parent = await awaitReference(readPath(value, path.slice(1, -1), true));
+            if (!parent.found) return undefined;
+            owner = parent.value;
+        }
         const property = path[path.length - 1];
         if (owner != null && !(property in Object(owner)) && !isList(owner) && typeof owner.load === "function")
             owner = await awaitReference(owner.load());
