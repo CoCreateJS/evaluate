@@ -94,10 +94,10 @@ export const browserGlobals = {
 		element.setAttribute(name, value);
 		return value;
 	},
-	setValue: function (...args) {
+	setValue: async function (...args) {
 		const element = getElement(this);
 		return element && typeof element.setValue === "function"
-			? element.setValue(...args) || ""
+			? (await element.setValue(...args)) || ""
 			: "";
 	}
 };
