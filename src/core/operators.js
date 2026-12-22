@@ -120,7 +120,6 @@ class Ref {
 }
 
 async function unref(val) {
-    if (!(val instanceof Ref)) return val;
     if (val.isArrayContext) {
         return Promise.all(val.obj.map(async item => {
             item = await awaitReference(item);
