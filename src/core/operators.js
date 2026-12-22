@@ -62,7 +62,6 @@ async function awaitReference(value) {
 }
 
 async function readPath(value, path, project = false) {
-    value = await value;
     let owner = value;
     for (const property of path) {
         if (value == null) return { found: false, value: undefined };
