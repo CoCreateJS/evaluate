@@ -82,7 +82,9 @@ async function readPath(value, path, project = false) {
                 return { found: false, value: undefined };
             }
         }
-        value = await owner[property];
+        value = owner[property];
+        if (value != null && (typeof value === "object" || typeof value === "function"))
+            value = await value;
     }
     return { found: true, value, owner };
 }
