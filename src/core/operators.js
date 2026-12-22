@@ -125,7 +125,12 @@ async function unref(val) {
             return item == null ? undefined : awaitReference(item[val.prop]);
         }));
     }
-    return val.obj ? awaitReference(val.obj[val.prop]) : undefined;
+    const value = val.obj ? val.obj[val.prop] : undefined;
+    try {
+        return await value;
+    } catch (error) {
+        throw { [referenceRejection]: true, error };
+    }
 }
 
 function isQuotedStringLiteral(value) {
