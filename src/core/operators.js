@@ -51,13 +51,27 @@ function isList(value) {
         (typeof HTMLCollection !== "undefined" && value instanceof HTMLCollection);
 }
 
+const referenceRejection = Symbol("reference rejection");
+
+async function awaitReference(value) {
+    try {
+        return await value;
+    } catch (error) {
+        throw { [referenceRejection]: true, error };
+    }
+}
+
 async function readPath(value, path, project = false) {
-    let owner;
+    value = await value;
+    let owner = value;
     for (const property of path) {
         if (value == null) return { found: false, value: undefined };
         owner = value;
         if (project && isList(value) && !(property in value)) {
-            value = Array.from(value, item => item ? item[property] : undefined);
+            value = await Promise.all(Array.from(value, async item => {
+                item = await item;
+                return item == null ? undefined : await item[property];
+            }));
             continue;
         }
         if (!(property in Object(owner))) {
@@ -69,7 +83,7 @@ async function readPath(value, path, project = false) {
                 return { found: false, value: undefined };
             }
         }
-        value = owner[property];
+        value = await owner[property];
     }
     return { found: true, value, owner };
 }
@@ -94,11 +108,14 @@ class Ref {
             this.obj = Array.from(this.obj);
         }
     }
-    get() {
+    async get() {
         if (this.isArrayContext) {
-            return this.obj.map(item => item ? item[this.prop] : undefined);
+            return Promise.all(this.obj.map(async item => {
+                item = await awaitReference(item);
+                return item == null ? undefined : await awaitReference(item[this.prop]);
+            }));
         }
-        return this.obj ? this.obj[this.prop] : undefined;
+        return this.obj ? await awaitReference(this.obj[this.prop]) : undefined;
     }
     set(val) {
         if (this.isArrayContext) {
@@ -110,8 +127,8 @@ class Ref {
     }
 }
 
-function unref(val) {
-    return val instanceof Ref ? val.get() : val;
+async function unref(val) {
+    return val instanceof Ref ? await val.get() : await val;
 }
 
 function isQuotedStringLiteral(value) {
@@ -173,6 +190,7 @@ class ExpressionParser {
             const result = await this.parse();
             return this.peek() === undefined ? await unref(result) : null;
         } catch (error) {
+            if (error?.[referenceRejection]) throw error.error;
             console.warn(`safeParse error: ${error.message} (Expr: "${this.expression}")`, error);
             return null;
         }
@@ -193,34 +211,34 @@ class ExpressionParser {
             if (op === "=") {
                 const right = await this.parse(active);
                 if (!active) return undefined;
-                const value = unref(right);
+                const value = await unref(right);
                 return left instanceof Ref ? left.set(value) : value;
             }
             if (op === "?") {
-                const condition = active && Boolean(unref(left));
+                const condition = active && Boolean(await unref(left));
                 const yes = await this.parse(condition);
                 if (this.peek() !== ":") throw new SyntaxError("Expected ':'");
                 this.consume();
                 const no = await this.parse(active && !condition);
-                return active ? unref(condition ? yes : no) : undefined;
+                return active ? await unref(condition ? yes : no) : undefined;
             }
-            const value = active && precedence <= 4 ? unref(left) : undefined;
+            const value = active && precedence <= 4 ? await unref(left) : undefined;
             const right = await this.parse(active && (op === "||" ? !value :
                 op === "&&" ? Boolean(value) : true), precedence + 1);
             if (!active) continue;
-            if (op === "||") left = value || unref(right);
-            else if (op === "&&") left = value && unref(right);
-            else if (precedence === 5) left = this.comparisonValue(left, op, right);
-            else if (op === "+") left = unref(left) + unref(right);
-            else if (op === "-") left = unref(left) - unref(right);
-            else if (op === "*") left = unref(left) * unref(right);
-            else if (op === "/") left = unref(left) / unref(right);
-            else left = unref(left) % unref(right);
+            if (op === "||") left = value || await unref(right);
+            else if (op === "&&") left = value && await unref(right);
+            else if (precedence === 5) left = await this.comparisonValue(left, op, right);
+            else if (op === "+") left = await unref(left) + await unref(right);
+            else if (op === "-") left = await unref(left) - await unref(right);
+            else if (op === "*") left = await unref(left) * await unref(right);
+            else if (op === "/") left = await unref(left) / await unref(right);
+            else left = await unref(left) % await unref(right);
         }
         return left;
     }
-    comparisonValue(left, op, right) {
-        const l = unref(left), r = unref(right);
+    async comparisonValue(left, op, right) {
+        const l = await unref(left), r = await unref(right);
         if (op === ">") return l > r;
         if (op === "<") return l < r;
         if (op === ">=") return l >= r;
@@ -237,7 +255,7 @@ class ExpressionParser {
         if (this.peek() !== ")") {
             do {
                 const value = await this.parse(active);
-                args.push(active ? unref(value) : undefined);
+                args.push(active ? await unref(value) : undefined);
                 if (this.peek() !== ",") break;
                 this.consume();
             } while (true);
@@ -254,11 +272,11 @@ class ExpressionParser {
             const value = await this.parse(active);
             if (this.peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
             this.consume();
-            return active ? unref(value) : undefined;
+            return active ? await unref(value) : undefined;
         }
         if (token === "-" || token === "!") {
             const value = await this.parsePrimary(active);
-            return active ? token === "-" ? -unref(value) : !unref(value) : undefined;
+            return active ? token === "-" ? -(await unref(value)) : !(await unref(value)) : undefined;
         }
         if (!active) {
             if (this.peek() === "(") {
@@ -279,6 +297,7 @@ class ExpressionParser {
         let value;
         if (this.registry?.has(baseToken)) value = this.registry.get(baseToken);
         else if (typeof window !== "undefined" && window[baseToken]) value = window[baseToken];
+        value = await value;
         if (path.length === 1) {
             if (this.peek() === "(" && mathFunctions.hasOwnProperty(token)) {
                 this.consume();
@@ -302,13 +321,15 @@ class ExpressionParser {
         this.consume();
         return this.invokeReference(ref, await this.parseArguments(true));
     }
-    invokeReference(ref, args) {
-        if (ref.isArrayContext) return ref.obj.map(item => {
-            const fn = item ? item[ref.prop] : undefined;
-            return typeof fn === "function" ? invoke(fn, item, args) : undefined;
-        });
-        const fn = ref.obj ? ref.obj[ref.prop] : undefined;
-        return typeof fn === "function" ? invoke(fn, ref.obj, args) : undefined;
+    async invokeReference(ref, args) {
+        if (ref.isArrayContext) return Promise.all(ref.obj.map(async item => {
+            item = await awaitReference(item);
+            const fn = item == null ? undefined : await awaitReference(item[ref.prop]);
+            return typeof fn === "function" ? await invoke(fn, item, args) : undefined;
+        }));
+        const owner = await awaitReference(ref.obj);
+        const fn = owner == null ? undefined : await awaitReference(owner[ref.prop]);
+        return typeof fn === "function" ? await invoke(fn, owner, args) : undefined;
     }
     // END GENERATED SHARED GRAMMAR
 }
@@ -923,6 +944,7 @@ export async function resolveReference(expression, registry, sandbox, operation 
     else if (operation && customOperators.has(root)) value = customOperators.get(root);
     else if (operation && customOperators.has(bare)) value = customOperators.get(bare);
     else return { found: false, value: undefined };
+    value = await value;
     if (!path.length)
         return { found: true, value, owner: undefined, assignmentScope: undefined, attempted: true };
 
