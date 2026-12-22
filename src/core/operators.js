@@ -107,15 +107,6 @@ class Ref {
             this.obj = Array.from(this.obj);
         }
     }
-    async get() {
-        if (this.isArrayContext) {
-            return Promise.all(this.obj.map(async item => {
-                item = await awaitReference(item);
-                return item == null ? undefined : await awaitReference(item[this.prop]);
-            }));
-        }
-        return this.obj ? await awaitReference(this.obj[this.prop]) : undefined;
-    }
     set(val) {
         if (this.isArrayContext) {
             this.obj.forEach(item => { if (item) item[this.prop] = val; });
@@ -127,7 +118,14 @@ class Ref {
 }
 
 async function unref(val) {
-    return val instanceof Ref ? await val.get() : await val;
+    if (!(val instanceof Ref)) return val;
+    if (val.isArrayContext) {
+        return Promise.all(val.obj.map(async item => {
+            item = await awaitReference(item);
+            return item == null ? undefined : awaitReference(item[val.prop]);
+        }));
+    }
+    return val.obj ? awaitReference(val.obj[val.prop]) : undefined;
 }
 
 function isQuotedStringLiteral(value) {
