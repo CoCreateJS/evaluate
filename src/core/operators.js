@@ -297,7 +297,7 @@ class ExpressionParser {
         let value;
         if (this.registry?.has(baseToken)) value = this.registry.get(baseToken);
         else if (typeof window !== "undefined" && window[baseToken]) value = window[baseToken];
-        value = await value;
+        value = await awaitReference(value);
         if (path.length === 1) {
             if (this.peek() === "(" && mathFunctions.hasOwnProperty(token)) {
                 this.consume();
@@ -310,12 +310,12 @@ class ExpressionParser {
             return value;
         }
 
-        const parent = await readPath(value, path.slice(1, -1), true);
+        const parent = await awaitReference(readPath(value, path.slice(1, -1), true));
         if (!parent.found) return undefined;
         let owner = parent.value;
         const property = path[path.length - 1];
         if (owner != null && !(property in Object(owner)) && !isList(owner) && typeof owner.load === "function")
-            owner = await owner.load();
+            owner = await awaitReference(owner.load());
         const ref = new Ref(owner, property);
         if (this.peek() !== "(") return ref;
         this.consume();
