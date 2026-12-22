@@ -69,7 +69,7 @@ async function readPath(value, path, project = false) {
         if (project && isList(value) && !(property in value)) {
             value = await Promise.all(Array.from(value, async item => {
                 item = await item;
-                return item == null ? undefined : await item[property];
+                return item == null ? undefined : item[property];
             }));
             continue;
         }
