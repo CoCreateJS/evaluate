@@ -192,7 +192,7 @@ class ExpressionParser {
             if (validateOnly) return true;
             this.position = 0;
             const result = await this.parse();
-            return this.peek() === undefined ? await unref(result) : null;
+            return this.peek() === undefined ? result instanceof Ref ? await unref(result) : result : null;
         } catch (error) {
             if (error?.[referenceRejection]) throw error.error;
             console.warn(`safeParse error: ${error.message} (Expr: "${this.expression}")`, error);
@@ -215,23 +215,24 @@ class ExpressionParser {
             if (op === "=") {
                 const right = await this.parse(active);
                 if (!active) return undefined;
-                const value = await unref(right);
+                const value = right instanceof Ref ? await unref(right) : right;
                 return left instanceof Ref ? left.set(value) : value;
             }
             if (op === "?") {
-                const condition = active && Boolean(await unref(left));
+                const condition = active && Boolean(left instanceof Ref ? await unref(left) : left);
                 const yes = await this.parse(condition);
                 if (this.peek() !== ":") throw new SyntaxError("Expected ':'");
                 this.consume();
                 const no = await this.parse(active && !condition);
-                return active ? await unref(condition ? yes : no) : undefined;
+                const selected = condition ? yes : no;
+                return active ? selected instanceof Ref ? unref(selected) : selected : undefined;
             }
-            const value = active && precedence <= 4 ? await unref(left) : undefined;
+            const value = active && precedence <= 4 ? left instanceof Ref ? await unref(left) : left : undefined;
             const right = await this.parse(active && (op === "||" ? !value :
                 op === "&&" ? Boolean(value) : true), precedence + 1);
             if (!active) continue;
-            if (op === "||") left = value || await unref(right);
-            else if (op === "&&") left = value && await unref(right);
+            if (op === "||") left = value || (right instanceof Ref ? await unref(right) : right);
+            else if (op === "&&") left = value && (right instanceof Ref ? await unref(right) : right);
             else {
                 if (left instanceof Ref) left = await unref(left);
                 const r = right instanceof Ref ? await unref(right) : right;
@@ -262,7 +263,7 @@ class ExpressionParser {
         if (this.peek() !== ")") {
             do {
                 const value = await this.parse(active);
-                args.push(active ? await unref(value) : undefined);
+                args.push(active ? value instanceof Ref ? await unref(value) : value : undefined);
                 if (this.peek() !== ",") break;
                 this.consume();
             } while (true);
@@ -279,11 +280,13 @@ class ExpressionParser {
             const value = await this.parse(active);
             if (this.peek() !== ")") throw new SyntaxError("Expected closing parenthesis");
             this.consume();
-            return active ? await unref(value) : undefined;
+            return active ? value instanceof Ref ? unref(value) : value : undefined;
         }
         if (token === "-" || token === "!") {
-            const value = await this.parsePrimary(active);
-            return active ? token === "-" ? -(await unref(value)) : !(await unref(value)) : undefined;
+            let value = await this.parsePrimary(active);
+            if (!active) return undefined;
+            if (value instanceof Ref) value = await unref(value);
+            return token === "-" ? -value : !value;
         }
         if (!active) {
             if (this.peek() === "(") {
