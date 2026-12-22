@@ -326,9 +326,9 @@ class ExpressionParser {
             const fn = item == null ? undefined : await awaitReference(item[ref.prop]);
             return typeof fn === "function" ? await invoke(fn, item, args) : undefined;
         }));
-        const owner = await awaitReference(ref.obj);
+        const owner = ref.obj;
         const fn = owner == null ? undefined : await awaitReference(owner[ref.prop]);
-        return typeof fn === "function" ? await invoke(fn, owner, args) : undefined;
+        return typeof fn === "function" ? invoke(fn, owner, args) : undefined;
     }
     // END GENERATED SHARED GRAMMAR
 }
