@@ -233,17 +233,20 @@ class ExpressionParser {
             if (!active) continue;
             if (op === "||") left = value || await unref(right);
             else if (op === "&&") left = value && await unref(right);
-            else if (precedence === 5) left = await this.comparisonValue(left, op, right);
-            else if (op === "+") left = await unref(left) + await unref(right);
-            else if (op === "-") left = await unref(left) - await unref(right);
-            else if (op === "*") left = await unref(left) * await unref(right);
-            else if (op === "/") left = await unref(left) / await unref(right);
-            else left = await unref(left) % await unref(right);
+            else {
+                if (left instanceof Ref) left = await unref(left);
+                const r = right instanceof Ref ? await unref(right) : right;
+                if (precedence === 5) left = this.comparisonValue(left, op, r);
+                else if (op === "+") left += r;
+                else if (op === "-") left -= r;
+                else if (op === "*") left *= r;
+                else if (op === "/") left /= r;
+                else left %= r;
+            }
         }
         return left;
     }
-    async comparisonValue(left, op, right) {
-        const l = await unref(left), r = await unref(right);
+    comparisonValue(l, op, r) {
         if (op === ">") return l > r;
         if (op === "<") return l < r;
         if (op === ">=") return l >= r;
@@ -252,7 +255,7 @@ class ExpressionParser {
         if (op === "!==") return l !== r;
         if (op === "==") return l == r;
         if (op === "!=") return l != r;
-        return left;
+        return l;
     }
 
     async parseArguments(active) {
