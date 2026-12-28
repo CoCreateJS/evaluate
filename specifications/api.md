@@ -6,16 +6,15 @@ Import from `@cocreate/evaluate`. The package root selects the server entry for 
 
 | Export | Contract |
 | --- | --- |
-| Default export | Asynchronous evaluator; Node entry also exposes `.init`. |
-| `evaluateSync(options = {})` | Synchronous structured or string evaluation. Not an await boundary. |
-| `evaluateAsync(options = {})` | Asynchronous evaluation, awaiting supported operations. |
+| Default export | Same asynchronous evaluator as the named `evaluate` export; Node entry also exposes `.init`. |
+| `evaluate(options = {})` | Asynchronous structured or string evaluation. Always await the returned Promise. |
 | `evaluateAST({ node, executeAST, payload, sandbox, scope })` | Async convenience wrapper. |
 | `registerASTGlobals(globals)` | Register named roots in the shared evaluator scope. |
 | `resolveExecution(payload)` | Return `payload?.execute`. |
 | `isomorphicSandbox` | Shared globals scope. |
 | `init(server)` | Server entry only: register trusted `$server` and return the async evaluator. |
 | `customOperators` | Mutable Map of registered string operators. |
-| `processOperators` / `processOperatorsAsync` | Lower-level string operator helpers. |
+| `processOperators` | Lower-level asynchronous string operator helper. |
 
 ## Evaluation options
 
@@ -39,7 +38,7 @@ const payload = {
     object: [{ name: "Ada" }, { name: "Grace" }]
 };
 
-evaluateSync({
+await evaluate({
     executeAST: "$object.name",
     payload,
     scope: { object: payload.object[0] }
@@ -49,7 +48,7 @@ evaluateSync({
 
 ```js
 const payload = { data: { authorize: false } };
-evaluateSync({ payload, executeAST: { "$data.authorize": true } });
+await evaluate({ payload, executeAST: { "$data.authorize": true } });
 // payload.data.authorize === true
 ```
 
@@ -57,10 +56,9 @@ evaluateSync({ payload, executeAST: { "$data.authorize": true } });
 
 ```js
 processOperators(element, value, exclude = [], parent, params = [], objectRegistry = new Map())
-processOperatorsAsync(element, value, exclude = [], parent, params = [], objectRegistry = new Map())
 ```
 
-`element` is the optional host, `value` is the input, `exclude` lists operator names to skip, `parent` controls nested processing/unpacking, `params` is a mutable parameter collection, and `objectRegistry` carries named bindings and internal native-value tokens. Prefer a fresh registry per independent execution. The synchronous helper can return a pending descriptor `{ value, params, objectRegistry }` when encountering promises; the asynchronous helper resumes supported pending operations. `$param` collects arguments rather than acting as an ordinary interpolated value. Complex parent propagation and multi-stage asynchronous parameter collection are not fully verified.
+`processOperators()` is asynchronous. `element` is the optional host, `value` is the input, `exclude` lists operator names to skip, `parent` controls nested processing/unpacking, `params` is a mutable parameter collection, and `objectRegistry` carries named bindings and internal native-value tokens. Prefer a fresh registry per independent execution. `$param` collects arguments rather than acting as an ordinary interpolated value. Complex parent propagation and multi-stage asynchronous parameter collection are not fully verified.
 
 ## Results and failures
 

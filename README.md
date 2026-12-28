@@ -3,21 +3,21 @@
 `@cocreate/evaluate` is a declarative execution language for browser and Node.js applications. It supports two complementary representations: OperatorJS strings for references, calculations, calls and interpolation, and structured Evaluate (AST) for composition, assignments, control flow and workflows. Both can be combined in the same evaluation and share reference resolution and invocation mechanisms. The language interprets its own expression grammar and structured data; it is not a general JavaScript source interpreter or a security sandbox.
 
 ```js
-import { evaluateAsync } from '@cocreate/evaluate';
+import { evaluate } from '@cocreate/evaluate';
 
-const result = await evaluateAsync({
+const result = await evaluate({
     executeAST: { '$concat': ['Hello, ', '$name'] },
     sandbox: { '$name': 'CoCreate' }
 });
 ```
 
-The package exports `evaluateSync` and `evaluateAsync` as the primary evaluators. Use the
-async evaluator when AST operations may await asynchronous functions. Pass the
-request envelope as `payload`; use `sandbox` only for additional roots that are
-not already part of that envelope or the evaluator's default context:
+The package exports one asynchronous evaluator, `evaluate()`. Await its result
+for every evaluation. Pass the request envelope as `payload`; use `sandbox`
+only for additional roots that are not already part of that envelope or the
+evaluator's default context:
 
 ```js
-await evaluateAsync({
+await evaluate({
     node: element,
     sandbox: { '$loadRecord': loadRecord, '$recordId': 'record-123' },
     executeAST: {
@@ -39,9 +39,9 @@ from the same package root. Each entry registers the built-in roots for its
 environment.
 
 ```js
-import Evaluate, { evaluateSync, evaluateAsync } from "@cocreate/evaluate";
+import evaluate from "@cocreate/evaluate";
 
-const result = await Evaluate({ executeAST: "$value" });
+const result = await evaluate({ executeAST: "$value" });
 ```
 
 The Node.js entry can be bound once to the initialized server context. Server
@@ -63,15 +63,12 @@ The operation is `payload.execute`. Its data root is
 
 | Export | Description |
 | --- | --- |
-| `Evaluate(options)` (default) | Async evaluator selected for the current environment. |
+| `evaluate(options)` (default and named export) | Asynchronous evaluator selected for the current environment. |
 | `init(server)` (Node.js) | Bind the trusted server context as the default `$server` root. |
-| `evaluateSync(options)` | Evaluate an AST synchronously. |
-| `evaluateAsync(options)` | Evaluate an AST and await asynchronous operations. |
 | `evaluateAST(options)` | Async evaluator alias accepting `node`, `executeAST`, `payload`, `sandbox`, and `scope`. |
 | `resolveExecution(payload)` | Resolve `payload.execute`. |
 | `registerASTGlobals(globals)` | Register additional named roots in the active evaluator scope. |
-| `processOperators(element, value, ...)` | Resolve CoCreate operator expressions synchronously. |
-| `processOperatorsAsync(element, value, ...)` | Resolve CoCreate operator expressions asynchronously. |
+| `processOperators(element, value, ...)` | Resolve CoCreate operator expressions asynchronously. |
 | `customOperators` | Registry used by the operator evaluator. |
 | `isomorphicSandbox` | Shared base scope for browser and server environments. |
 
@@ -100,10 +97,10 @@ around workflow execution.
 ```js
 const object = { firstName: "Frankie", lastName: "Pagan", quantity: 10 };
 const sandbox = { object };
-evaluateSync({ executeAST: "$object.quantity", sandbox }); // 10 (number)
-evaluateSync({ executeAST: "$object.firstName $object.lastName", sandbox }); // "Frankie Pagan"
-evaluateSync({ executeAST: "width: $(object.quantity * 5)px;", sandbox }); // "width: 50px;"
-evaluateSync({ executeAST: { "$object.total": "$(object.quantity * 5)" }, sandbox }); // 50
+await evaluate({ executeAST: "$object.quantity", sandbox }); // 10 (number)
+await evaluate({ executeAST: "$object.firstName $object.lastName", sandbox }); // "Frankie Pagan"
+await evaluate({ executeAST: "width: $(object.quantity * 5)px;", sandbox }); // "width: 50px;"
+await evaluate({ executeAST: { "$object.total": "$(object.quantity * 5)" }, sandbox }); // 50
 ```
 
 A standalone resolved reference preserves its native value and object identity. Embedded references interpolate into surrounding text. Ordinary text is not parsed as mathematics; `$()` explicitly selects the expression grammar. Logical AND binds more tightly than OR; supported conditional branches short-circuit, including nested operators. See the [language specification](specifications/evaluate.md) for syntax, validation and limitations.
@@ -115,7 +112,7 @@ that member is not a function, AST evaluates the nested value, assigns the
 result to the property, and returns that result:
 
 ```js
-await evaluateAsync({
+await evaluate({
     node: element,
     sandbox: { $this: element, $ExamplePlugin: ExamplePlugin },
     executeAST: {
@@ -124,8 +121,8 @@ await evaluateAsync({
 });
 ```
 
-This works in both `evaluateSync` and `evaluateAsync`, including multiple sibling keys,
-nested paths, numeric array indices, and `items[]` appends. AST resolves the
+This works with `evaluate()`, including multiple sibling keys, nested paths,
+numeric array indices, and `items[]` appends. AST resolves the
 root from its sandbox or registry and delegates writes to `dotNotationToObject`.
 The root object must exist; missing parent objects are created by the shared
 helper. Its conventions apply: `undefined` deletes a property, and assigning
@@ -139,12 +136,12 @@ the host element by the plugin loader.
 
 In browser evaluations, `$window` reads the browser window and `$CoCreate`
 reads its current `window.CoCreate` namespace. Both support dotted property
-reads, assignment keys, and method calls in `evaluateSync` and `evaluateAsync`:
+reads, assignment keys, and method calls:
 
 ```js
-evaluateSync({ executeAST: "$window.location.origin" });
-evaluateSync({ executeAST: "$CoCreate" });
-await evaluateAsync({ executeAST: { "$window.exampleSettings": { enabled: true } } });
+await evaluate({ executeAST: "$window.location.origin" });
+await evaluate({ executeAST: "$CoCreate" });
+await evaluate({ executeAST: { "$window.exampleSettings": { enabled: true } } });
 ```
 
 The globals resolve at evaluation time, so CoCreate may load after AST.
@@ -152,11 +149,11 @@ OperatorJS expressions can also use `$($window.innerWidth)` and
 `$($CoCreate.someProperty)`, or the browser's normal `window` and `CoCreate`
 names inside `$()`.
 
-### Synchronous and asynchronous callbacks
+### AST callbacks
 
-`$function` creates a synchronous callback in both `evaluateSync` and `evaluateAsync`.
-Creating the callback does not execute its body. Wrap it in `$async` to create
-an asynchronous callback whose body uses `evaluateAsync` and returns a Promise:
+`$function` creates a callback whose AST body runs through the asynchronous
+evaluator and returns a Promise. Creating the callback does not execute its body.
+`$async` is the explicit wrapper form for a function definition:
 
 ```json
 {
@@ -170,9 +167,8 @@ an asynchronous callback whose body uses `evaluateAsync` and returns a Promise:
 ```
 
 Both forms preserve the surrounding scope, parameters, and optional `bind`.
-`$await` requires asynchronous evaluation; a synchronous callback rejects it.
-A synchronous callback can still return a Promise directly without awaiting
-it. Async configuration evaluation does not change a callback's declaration.
+Use `$await` to await a value in an AST body. A `"async"` field inside the
+`$function` definition is unsupported; use the `$async` wrapper form instead.
 
 ### Loop and function control
 
@@ -217,8 +213,8 @@ evaluation. Existing implicit function results remain supported.
 
 Break and continue cannot cross a `$function` or `$async` function boundary;
 using either without an enclosing loop in that function throws a `SyntaxError`.
-All forms work in `evaluateSync` and `evaluateAsync`, including `$for` with `$await` in
-async evaluation. Breaking or returning closes the iterator as JavaScript does.
+All forms work through `evaluate()`, including `$for` with `$await`.
+Breaking or returning closes the iterator as JavaScript does.
 Labeled break and continue are not supported.
 
 Async arrays inside loop and function bodies execute in order so later steps
@@ -240,7 +236,7 @@ For example, poll an API until it returns the boolean `true`:
 ```
 
 `TestAPI` is an application function supplied in the sandbox, not a built-in
-operator. Use `evaluateAsync` for asynchronous requests: each call is awaited before
+operator. Use `evaluate()` for asynchronous requests: each call is awaited before
 testing the condition, and requests execute one at a time. The example is
 equivalent to:
 
@@ -287,7 +283,7 @@ standard JavaScript collections and error constructors. Optional globals are
 `undefined` when the environment does not provide them. Existing CoCreate
 helpers remain available.
 
-Import `evaluateSync` or `evaluateAsync` from `@cocreate/evaluate` in Node to register the
+Import `evaluate` from `@cocreate/evaluate` in Node to register the
 server scope. It adds `$crypto`, `$fs`, `$buffer`, `$Buffer`, `$util`, `$process`,
 and the other enabled public top-level Node modules. After calling `init(server)`,
 `$kms` resolves to the KMS service at `server.kms`, when provided.
@@ -309,7 +305,7 @@ Each registry entry includes a short description of its purpose.
 }
 ```
 
-Use `evaluateAsync` for this example. Namespaced methods retain their native receiver,
+Use `evaluate()` for this example. Namespaced methods retain their native receiver,
 and return values can be stored and used in later steps. APIs such as
 `$fs.promises.readFile` are available through their module root. Sandbox
 bindings add roots for an individual evaluation.
